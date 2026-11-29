@@ -10,21 +10,19 @@
 
 ## 명령
 
-```sh
-cargo fmt --all
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-cargo run -p gazette-cli -- --data data fetch    # 소스를 받아 data/에 저장
-cargo run -p gazette-cli -- --data data list     # 저장된 항목 보기
-```
+- 검사: `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`
+- 소스를 받아 `data/`에 저장: `cargo run -p gazette-cli -- --data data fetch`
+- 저장된 항목 보기: `cargo run -p gazette-cli -- --data data list --kind paper`
+- 소스별 상태: `cargo run -p gazette-cli -- --data data sources`
 
 ## 코드 규칙
 
 - 외부 크레이트 없이 직접 만든다. 새 의존성은 직접 만들기 어려운 이유를 PR 본문의 "의존성" 칸에 적을 때만 넣는다.
 - `unsafe`는 C ABI 경계(`core/src/ffi.rs`)에만 둔다.
 - 네트워크 코드는 코어에 넣지 않는다. 코어는 받은 바이트를 해석만 한다.
-- 소스 파서를 고치면 `tests/fixtures/`의 샘플로 테스트를 함께 고친다. 샘플은 실제 응답을 잘라 쓰고, 손으로 만든 샘플은 파일 안에 그렇다고 적는다.
-- 문서와 주석은 한국어 평서문으로 짧게 쓴다.
+- 주석을 쓰지 않는다(`//`, `///`, `//!`, 설정·템플릿 파일의 주석 포함). 의도는 이름, 타입, 테스트로 드러낸다. 설명이 필요한 설계는 PLAN.md에 쓴다.
+- 소스 파서를 고치면 `tests/fixtures/`의 샘플로 테스트를 함께 고친다. 샘플은 실제 응답을 잘라 쓰고, 손으로 만든 샘플은 파일 이름 끝에 `_handmade`를 붙인다.
+- 문서는 한국어 평서문으로 짧게 쓴다.
 
 ## 형상관리
 

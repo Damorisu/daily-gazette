@@ -7,7 +7,7 @@ labels: stage
 
 ## 목표
 
-<!-- PLAN.md 8장의 내용 -->
+PLAN.md 8장의 내용을 옮긴다.
 
 ## 완료 조건
 

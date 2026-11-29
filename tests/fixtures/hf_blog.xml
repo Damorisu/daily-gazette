@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+ <channel>
+  <atom:link href="https://huggingface.co/blog/feed.xml" rel="self" type="application/rss+xml"/>
+  <title>Hugging Face - Blog</title>
+  <link>https://huggingface.co/blog</link>
+  <description>The Hugging Face blog</description>
+  <language>en-US</language>
+  <item>
+   <title>Taking Trainium3 to the Track: Generating Videos with LTX-2.5</title>
+   <pubDate>Fri, 27 Nov 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/video-trainium3</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/video-trainium3</guid>
+  </item>
+  <item>
+   <title>Introducing the llama.cpp benchmark dashboard for AMD Ryzen and Radeon</title>
+   <pubDate>Thu, 26 Nov 2026 11:37:17 GMT</pubDate>
+   <link>https://huggingface.co/blog/ggml-org/llamacpp-amd-bench</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/ggml-org/llamacpp-amd-bench</guid>
+  </item>
+  <item>
+   <title>Building on Nemotron 3.5 Parse: Open Data, Fine-Tuning, and Faster Inference</title>
+   <pubDate>Thu, 26 Nov 2026 05:05:36 GMT</pubDate>
+   <link>https://huggingface.co/blog/nvidia/building-on-nemotron-35-parse-open-data-fine-tunin</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/nvidia/building-on-nemotron-35-parse-open-data-fine-tunin</guid>
+  </item>
+  <item>
+   <title>Swarms, Flocks, Gangs: How to build, train, and evaluate multi-agent systems</title>
+   <pubDate>Thu, 26 Nov 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/training-swarms</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/training-swarms</guid>
+  </item>
+  <item>
+   <title>Where scientists draw the line on AI agents</title>
+   <pubDate>Wed, 25 Nov 2026 18:52:55 GMT</pubDate>
+   <link>https://huggingface.co/blog/allenai/where-scientists-draw-the-line-on-ai-agents</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/allenai/where-scientists-draw-the-line-on-ai-agents</guid>
+  </item>
+  <item>
+   <title>An Indic Voice Agent with CUGA</title>
+   <pubDate>Wed, 25 Nov 2026 10:22:09 GMT</pubDate>
+   <link>https://huggingface.co/blog/ibm-research/an-indic-voice-agent-with-cuga</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/ibm-research/an-indic-voice-agent-with-cuga</guid>
+  </item>
+  <item>
+   <title>Hill-climbing Inkling 2 Mini inference on one RTX PRO 6000</title>
+   <pubDate>Wed, 25 Nov 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/inkling-2-mini-inference-hillclimb</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/inkling-2-mini-inference-hillclimb</guid>
+  </item>
+  <item>
+   <title>How to build and maintain an agentic evaluation</title>
+   <pubDate>Mon, 23 Nov 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/agentic-evals</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/agentic-evals</guid>
+  </item>
+ </channel>
+</rss>
