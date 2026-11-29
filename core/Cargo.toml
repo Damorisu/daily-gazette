@@ -1,0 +1,11 @@
+[package]
+name = "gazette-core"
+description = "논문·IT 뉴스·허깅페이스 소식을 모으고 순위를 매기는 코어"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]

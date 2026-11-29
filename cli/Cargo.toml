@@ -1,0 +1,13 @@
+[package]
+name = "gazette-cli"
+description = "gazette-core를 터미널에서 돌려 보는 Mac용 CLI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "gazette-cli"
+path = "src/main.rs"
+
+[dependencies]
+gazette-core = { path = "../core" }
