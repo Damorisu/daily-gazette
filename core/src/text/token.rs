@@ -15,19 +15,44 @@ const STOPWORDS: &[&str] = &[
     "a", "about", "above", "across", "after", "again", "al", "all", "also", "am", "among", "an",
     "and", "any", "approach", "are", "as", "at", "back", "based", "be", "been", "before", "being",
     "between", "both", "but", "by", "can", "could", "did", "do", "does", "down", "during", "each",
-    "eg", "et", "etc", "even", "few", "first", "for", "from", "get", "had", "has", "have", "he",
-    "her", "here", "his", "how", "however", "i", "ie", "if", "in", "into", "is", "it", "its",
-    "just", "last", "like", "made", "make", "many", "may", "me", "method", "methods", "might",
-    "more", "most", "much", "my", "new", "no", "non", "not", "now", "of", "off", "on", "one",
-    "only", "or", "other", "our", "out", "over", "own", "paper", "per", "propose", "proposed",
-    "result", "results", "same", "she", "should", "show", "so", "some", "still", "such", "than",
-    "that", "the", "their", "them", "then", "there", "these", "they", "this", "those", "three",
-    "through", "to", "two", "under", "up", "upon", "us", "use", "used", "using", "very", "via",
-    "was", "way", "we", "well", "were", "what", "when", "where", "which", "while", "who", "whom",
-    "why", "will", "with", "within", "without", "work", "would", "yet", "you", "your",
+    "eg", "et", "etc", "even", "few", "first", "for", "from", "get", "gn", "had", "has", "have",
+    "he", "her", "here", "his", "hn", "how", "however", "i", "ie", "if", "in", "into", "is", "it",
+    "its", "just", "last", "like", "made", "make", "many", "may", "me", "method", "methods",
+    "might", "more", "most", "much", "my", "new", "no", "non", "not", "now", "of", "off", "on",
+    "one", "only", "or", "other", "our", "out", "over", "own", "paper", "per", "propose",
+    "proposed", "result", "results", "same", "she", "should", "show", "so", "some", "still",
+    "such", "than", "that", "the", "their", "them", "then", "there", "these", "they", "this",
+    "those", "three", "through", "to", "two", "under", "up", "upon", "us", "use", "used", "using",
+    "very", "via", "was", "way", "we", "well", "were", "what", "when", "where", "which", "while",
+    "who", "whom", "why", "will", "with", "within", "without", "work", "would", "yet", "you",
+    "your",
 ];
 
 const KOREAN_STOPWORDS: &[&str] = &[
+    "다른",
+    "결과",
+    "문제",
+    "버전",
+    "있음",
+    "같은",
+    "기존",
+    "다시",
+    "변경",
+    "위해",
+    "이제",
+    "지금",
+    "가장",
+    "하나",
+    "정말",
+    "계속",
+    "먼저",
+    "직접",
+    "함께",
+    "바로",
+    "통한",
+    "대해",
+    "관련",
+    "새로운",
     "그리고",
     "하지만",
     "그러나",
@@ -199,6 +224,9 @@ fn acronym_plural(run: &str) -> Option<&str> {
 }
 
 fn push_hangul(run: &str, out: &mut Vec<Token>) {
+    if PARTICLES.contains(&run) {
+        return;
+    }
     let word = strip_particle(run);
     let chars: Vec<char> = word.chars().collect();
     if chars.len() < 2 || KOREAN_STOPWORDS.contains(&word) {
@@ -333,6 +361,12 @@ mod tests {
         assert!(texts("😀。123").is_empty());
         assert_eq!(texts("RAG모델은GPT-5"), vec!["rag", "모델", "gpt-5", "gpt"]);
         assert_eq!(texts("café 모델"), vec!["café", "모델"]);
+    }
+
+    #[test]
+    fn particles_and_filler_words_are_not_tokens() {
+        assert_eq!(texts("에서 있음 같은 GN"), Vec::<String>::new());
+        assert_eq!(texts("서울에서 개발"), vec!["서울", "개발"]);
     }
 
     #[test]
