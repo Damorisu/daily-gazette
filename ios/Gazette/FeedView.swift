@@ -5,6 +5,11 @@ struct ReadTarget: Identifiable {
     var id: String { url.absoluteString }
 }
 
+enum LaunchOptions {
+    static let openFirst = ProcessInfo.processInfo.arguments.contains("-open-first")
+    @MainActor static var openedFirst = false
+}
+
 struct FeedView: View {
     @EnvironmentObject private var model: AppModel
     let tab: FeedTab
@@ -95,6 +100,10 @@ struct FeedView: View {
         )
         cards = await model.feed(query)
         loaded = true
+        if LaunchOptions.openFirst, !LaunchOptions.openedFirst, tab == .today, tag == nil, let first = cards.first {
+            LaunchOptions.openedFirst = true
+            open(first, first.url)
+        }
     }
 
     private func open(_ card: Card, _ link: String) {

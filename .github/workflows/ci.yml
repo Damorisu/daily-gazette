@@ -47,3 +47,12 @@ jobs:
           xcodebuild -project ios/Gazette.xcodeproj -target Gazette
           -sdk iphonesimulator -configuration Debug
           ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
+      - name: 시뮬레이터에서 실행
+        run: scripts/simulator-smoke.sh
+      - name: 화면 저장
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-screens
+          path: ios/build/screens
+          if-no-files-found: ignore
