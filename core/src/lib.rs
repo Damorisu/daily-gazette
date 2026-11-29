@@ -1,4 +1,7 @@
 pub mod config;
+pub mod events;
+pub mod feed;
+pub mod ffi;
 pub mod html;
 pub mod item;
 pub mod json;
@@ -10,14 +13,17 @@ pub mod time;
 pub mod url;
 pub mod xml;
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::Path;
 
 use config::Config;
+use events::{Event, EventLog};
+use feed::FeedQuery;
 use item::Item;
 use json::Value;
 use sources::Source;
 use store::{SourceState, Store, Upsert};
+use text::Analysis;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const USER_AGENT: &str = concat!("daily-gazette/", env!("CARGO_PKG_VERSION"));
@@ -61,9 +67,24 @@ pub struct IngestReport {
     pub error: Option<String>,
 }
 
+impl IngestReport {
+    pub fn to_json(&self) -> Value {
+        json::Obj::new()
+            .put("source", &self.source)
+            .put("status", self.status as i64)
+            .put("parsed", self.parsed)
+            .put("new", self.new)
+            .put("updated", self.updated)
+            .put("error", self.error.as_ref())
+            .build()
+    }
+}
+
 pub struct Core {
     store: Store,
     config: Config,
+    events: EventLog,
+    analysis: Option<Analysis>,
 }
 
 impl Core {
@@ -82,7 +103,66 @@ impl Core {
             }
             Err(e) => return Err(format!("config.json을 읽을 수 없음: {e}")),
         };
-        Ok(Core { store, config })
+        let events =
+            EventLog::open(dir).map_err(|e| format!("events.jsonl을 읽을 수 없음: {e}"))?;
+        Ok(Core {
+            store,
+            config,
+            events,
+            analysis: None,
+        })
+    }
+
+    pub fn events(&self) -> &EventLog {
+        &self.events
+    }
+
+    pub fn analysis(&mut self) -> &Analysis {
+        self.analysis
+            .get_or_insert_with(|| Analysis::build(self.store.items()))
+    }
+
+    pub fn record(&mut self, event: Event) -> Result<bool, String> {
+        self.events
+            .record(event)
+            .map_err(|e| format!("events.jsonl을 쓸 수 없음: {e}"))
+    }
+
+    pub fn set_config(&mut self, config: Config) -> Result<(), String> {
+        store::write_atomic(
+            &self.store.dir().join("config.json"),
+            json::to_string(&config.to_json()).as_bytes(),
+        )
+        .map_err(|e| format!("config.json을 쓸 수 없음: {e}"))?;
+        self.config = config;
+        Ok(())
+    }
+
+    pub fn source_names(&self) -> HashMap<String, String> {
+        self.sources()
+            .into_iter()
+            .map(|s| (s.key, s.name))
+            .collect()
+    }
+
+    pub fn feed(&mut self, query: &FeedQuery, now: i64) -> Value {
+        let saved = self.events.saved();
+        let hidden = self.events.hidden();
+        let names = self.source_names();
+        let keywords = self.config.keywords.clone();
+        let analysis = self
+            .analysis
+            .get_or_insert_with(|| Analysis::build(self.store.items()));
+        let ctx = feed::Context {
+            items: self.store.items(),
+            analysis,
+            keywords: &keywords,
+            saved: &saved,
+            hidden: &hidden,
+            source_names: &names,
+            now,
+        };
+        feed::page(&ctx, query)
     }
 
     pub fn config(&self) -> &Config {
@@ -164,6 +244,7 @@ impl Core {
                             .into_iter()
                             .filter(|it| now.saturating_sub(it.published) <= RETENTION);
                         for it in fresh {
+                            self.analysis = None;
                             match self.store.upsert(it) {
                                 Upsert::New => report.new += 1,
                                 Upsert::Updated => report.updated += 1,
@@ -191,8 +272,11 @@ impl Core {
         report
     }
 
-    pub fn prune(&mut self, now: i64, keep: &HashSet<String>) -> Result<usize, String> {
-        let n = self.store.prune(now, RETENTION, keep);
+    pub fn prune(&mut self, now: i64) -> Result<usize, String> {
+        let n = self.store.prune(now, RETENTION, &self.events.saved());
+        if n > 0 {
+            self.analysis = None;
+        }
         self.store.save().map_err(|e| format!("저장 실패: {e}"))?;
         Ok(n)
     }

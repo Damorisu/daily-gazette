@@ -203,7 +203,7 @@ fn fetch(core: &mut Core, force: bool) -> Result<(), String> {
         }
     }
     let _ = fs::remove_dir_all(&tmp);
-    let pruned = core.prune(time::now(), &Default::default())?;
+    let pruned = core.prune(time::now())?;
     if pruned > 0 {
         println!("오래된 항목 {pruned}개를 지웠다.");
     }

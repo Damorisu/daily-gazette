@@ -32,17 +32,25 @@ Mac CLI ─ 같은 코어로 터미널에서 받기·순위 확인·가중치 �
 - Mac CLI(`gazette-cli`)는 macOS에 들어 있는 `curl`을 하위 프로세스로 불러 받는다. 기본 설정과 URL 글로빙을 끄고 HTTP·HTTPS 요청과 리다이렉트만 허용한다. 응답은 배타 생성한 전용 임시 디렉터리에 받는다. 알고리즘은 앱 없이 터미널에서 다듬는다.
 - 글을 열 때는 `SFSafariViewController`를 쓴다. 읽기 모드는 지원하는 페이지에서만 가능하다. 앱 안의 본문 표시에는 별도 추출이 필요 없다. 핵심 문장에는 소스가 제공한 초록·피드 텍스트만 쓴다. 논문은 arXiv 초록 페이지와 PDF로 연결한다.
 
-C ABI 초안:
+C ABI(`core/include/gazette.h`, 구현 `core/src/ffi.rs`):
 
 ```c
 GzCore *gz_open(const char *data_dir);
-char   *gz_fetch_plan(GzCore *, int64_t now);
-char   *gz_ingest(GzCore *, const char *response_json, const uint8_t *body, size_t len);
-char   *gz_feed(GzCore *, const char *query_json);
-char   *gz_event(GzCore *, const char *event_json);
-void    gz_string_free(char *);
-void    gz_close(GzCore *);
+void    gz_close(GzCore *core);
+void    gz_string_free(char *s);
+char   *gz_fetch_plan(GzCore *core, int64_t now, bool force);
+char   *gz_ingest(GzCore *core, const char *response_json, const uint8_t *body, size_t len, int64_t now);
+char   *gz_feed(GzCore *core, const char *query_json, int64_t now);
+char   *gz_event(GzCore *core, const char *event_json, int64_t now);
+char   *gz_config(GzCore *core);
+char   *gz_set_config(GzCore *core, const char *config_json);
 ```
+
+- `gz_open`은 실패하면 NULL을 돌려준다. 시각(`now`)은 호출하는 쪽이 넘겨 테스트에서 고정할 수 있게 한다.
+- 피드 질의: `{tab: today|papers|models|news|saved, search?, tag?, limit?}`(limit 1~200, 기본 50). 뉴스 탭에는 블로그 글도 들어간다. 응답: `{tab, count, items: [카드]}`. 카드: `{id, kind, title, url, sources, published, signals: [{label, value}], tags, key_sentence, story_size, links, saved}`.
+- 이벤트: `{item_id, action: impression|open|save|unsave|hide|unhide|more|less, at?}`. 응답 `{recorded}`. 노출은 항목마다 하루 한 번만 기록한다.
+- 설정: `gz_config`는 `config.json`과 같은 꼴을 돌려주고, `gz_set_config`는 빠진 값을 기본값으로 채워 저장한 뒤 저장된 설정을 돌려준다.
+- 안전 계약은 아래 목록이 전부다. 주석 규칙 때문에 코드에는 `# Safety` 문서를 두지 않고 `ffi.rs`에서만 clippy의 `missing_safety_doc`을 끈다.
 
 - 문자열은 모두 NUL로 끝나는 UTF-8이다. 인자로 받은 포인터는 호출하는 동안만 읽고 보관하지 않는다.
 - Rust가 돌려준 문자열은 Swift가 소유한다. 고치지 않고 `gz_string_free`로 한 번만 해제한다.
@@ -145,7 +153,7 @@ void    gz_close(GzCore *);
 
 - 앱의 Application Support 폴더에 Rust가 직접 쓴다.
   - `items.jsonl`: 항목
-  - `events.jsonl`: 사용자 행동(노출 포함)
+  - `events.jsonl`: 사용자 행동(노출 포함). 저장함은 마지막 save/unsave, 숨김은 마지막 hide/unhide로 정한다. 숨긴 항목은 모든 탭에서 빠지고, 저장한 항목은 90일이 지나도 지우지 않는다.
   - `model.bin`: 회귀 가중치(2^18 × f32, 1 MiB)
   - `state.json`: 소스별 마지막 갱신 시각
 - 저장하지 않은 항목은 90일이 지나면 지운다. 수천 건 수준이라 시작할 때 모두 메모리에 올린다. SQLite는 쓰지 않는다.
@@ -202,7 +210,7 @@ daily-gazette/
 | 1 | 수집: 소스 파서, 정규화, 저장, `gazette-cli fetch` | 소스별 고정 샘플 테스트 통과, 실제로 받은 항목이 터미널에 나온다 |
 | 2 | 텍스트: 토큰화, TF-IDF, 중복 묶기, BM25 검색, TextRank, 태그 | 고정 데이터에서 같은 논문이 한 묶음이 되고, 검색 결과가 기대한 순서로 나온다 |
 | 3 | 순위: 인기 백분위, 신선도, 키워드 관심도, MMR, `gazette-cli rank` | 상위 10개에 같은 출처가 5개를 넘지 않고 같은 소식 묶음이 두 번 나오지 않는다. 실제 데이터로 뽑은 오늘 목록을 직접 보고 납득한다(가중치 조정). |
-| 4 | iOS: C ABI, XCFramework 스크립트, SwiftUI 목록·설정, URLSession 받기, 노출 기록 | 시뮬레이터에서 오늘 목록이 뜨고 글이 열린다. 0단계의 iOS 타깃 빌드는 툴체인 확인일 뿐이고 링크 확인은 이 단계에서 한다. |
+| 4 | iOS: C ABI, XCFramework 스크립트, SwiftUI 목록·설정, URLSession 받기, 노출 기록 | 시뮬레이터에서 오늘 목록이 뜨고 글이 열린다. CI의 macOS 러너에서 앱을 빌드해 시뮬레이터로 실행하고 화면을 찍어 확인한다(`scripts/simulator-smoke.sh`). |
 | 5 | 학습: 로지스틱 회귀, 즉시 반영, 탐색 슬롯, 떠오르는 키워드, `gazette-cli eval` | 합성 데이터에서 한 주제를 세 번 숨기면 그 주제 항목들의 평균 순위가 내려가는 것을 테스트로 확인한다 |
 | 6 | 실기기 설치, 백그라운드 갱신, 다듬기 | 실기기에서 일주일 동안 매일 쓴다 |
 | 7 | 선택: 위젯, iCloud 동기화, Mac 앱, EPUB 내보내기 | 6단계 사용 경험으로 정한다 |
