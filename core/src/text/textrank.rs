@@ -86,6 +86,9 @@ pub fn rank(vectors: &[SparseVec]) -> Vec<f32> {
 }
 
 pub fn key_sentences(text: &str, vocab: &Vocab, k: usize) -> Vec<String> {
+    if k == 0 {
+        return Vec::new();
+    }
     let sents = sentences(text);
     if sents.len() < MIN_SENTENCES {
         return sents.into_iter().take(1).collect();
@@ -152,6 +155,8 @@ mod tests {
                     Language models with retrieval answer better.";
         let docs = vec![tokenize(text)];
         let vocab = Vocab::build(&docs);
+        assert!(key_sentences("Only one sentence here.", &vocab, 0).is_empty());
+        assert!(key_sentences("", &vocab, 2).is_empty());
         let picked = key_sentences(text, &vocab, 2);
         assert_eq!(picked.len(), 2);
         assert!(!picked.iter().any(|s| s.contains("weather")));

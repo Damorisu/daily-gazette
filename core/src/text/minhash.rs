@@ -127,7 +127,10 @@ pub fn clusters(titles: &[String]) -> Vec<Vec<usize>> {
         }
     }
     let long: Vec<usize> = (0..titles.len())
-        .filter(|&i| normalized[i].split(' ').count() >= SHORT_TITLE_WORDS)
+        .filter(|&i| {
+            normalized[i].split(' ').count() >= SHORT_TITLE_WORDS
+                && exact.get(normalized[i].as_str()) == Some(&i)
+        })
         .collect();
     let sets: HashMap<usize, HashSet<u64>> = long
         .iter()
@@ -170,6 +173,13 @@ mod tests {
 
     fn titles(ts: &[&str]) -> Vec<String> {
         ts.iter().map(|t| t.to_string()).collect()
+    }
+
+    #[test]
+    fn repeated_long_titles_share_one_candidate() {
+        let mut t = vec!["Scaling laws for tokenizer free language models".to_string(); 3000];
+        t.push("Scaling laws for tokenizer-free language models [pdf]".to_string());
+        assert_eq!(clusters(&t), vec![(0..t.len()).collect::<Vec<_>>()]);
     }
 
     #[test]

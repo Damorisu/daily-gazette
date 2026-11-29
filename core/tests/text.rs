@@ -1,4 +1,7 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
 
 use gazette_core::item::{Item, Kind};
 use gazette_core::sources::Source;
@@ -15,8 +18,12 @@ fn fixture(name: &str) -> String {
 }
 
 fn corpus() -> Vec<Item> {
-    let dir = std::env::temp_dir().join(format!("gazette-text-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::env::temp_dir().join(format!(
+        "gazette-text-{}-{}",
+        std::process::id(),
+        NEXT_DIR.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir(&dir).unwrap();
     let mut store = Store::open(&dir).unwrap();
     let sources = [
         (

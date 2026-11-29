@@ -328,6 +328,14 @@ mod tests {
     }
 
     #[test]
+    fn empty_and_adjacent_scripts_keep_utf8_boundaries() {
+        assert!(texts("").is_empty());
+        assert!(texts("😀。123").is_empty());
+        assert_eq!(texts("RAG모델은GPT-5"), vec!["rag", "모델", "gpt-5", "gpt"]);
+        assert_eq!(texts("café 모델"), vec!["café", "모델"]);
+    }
+
+    #[test]
     fn mixed_text() {
         assert_eq!(
             texts("허깅페이스의 RAG 데모"),
