@@ -14,6 +14,7 @@
 - 소스를 받아 `data/`에 저장: `cargo run -p gazette-cli -- --data data fetch`
 - 저장된 항목 보기: `cargo run -p gazette-cli -- --data data list --kind paper`
 - 소스별 상태: `cargo run -p gazette-cli -- --data data sources`
+- 검색·같은 소식·항목 자세히: `gazette-cli --data data search <질의>`, `dupes`, `show <항목 id>`
 
 ## 코드 규칙
 
