@@ -186,6 +186,20 @@ mod tests {
     }
 
     #[test]
+    fn extreme_timestamps_do_not_overflow() {
+        let mut old = item("old", Kind::News, "old", i64::MIN);
+        assert_eq!(freshness(&old, i64::MAX), 0.0);
+        assert!(!is_candidate(&old, i64::MAX));
+        old.kind = Kind::Model;
+        old.last_seen = i64::MIN;
+        assert!(!is_candidate(&old, i64::MAX));
+        old.published = i64::MAX;
+        assert_eq!(freshness(&old, i64::MIN), 1.0);
+        old.first_seen = i64::MIN;
+        assert_eq!(popularity::scores(&[old], i64::MAX), vec![0.5]);
+    }
+
+    #[test]
     fn keyword_interest_puts_matches_above_misses() {
         let items = vec![
             item("a", Kind::News, "Agents that plan", 0),

@@ -49,24 +49,29 @@ pub fn scores(items: &[Item], now: i64) -> Vec<f64> {
     sources.sort_unstable();
     sources.dedup();
     for source in sources {
-        let Some(key) = signal_key(source) else {
-            continue;
-        };
-        let pool: Vec<(usize, f64)> = items
-            .iter()
-            .enumerate()
-            .filter(|(_, it)| {
-                it.sources.iter().any(|s| s == source)
-                    && now.saturating_sub(it.first_seen) <= WINDOW
-            })
-            .filter_map(|(i, it)| it.signal(key).map(|v| (i, v)))
-            .collect();
-        if pool.len() < MIN_SAMPLE {
-            continue;
+        let mut source_scores = vec![NEUTRAL; items.len()];
+        if let Some(key) = signal_key(source) {
+            let pool: Vec<(usize, f64)> = items
+                .iter()
+                .enumerate()
+                .filter(|(_, it)| {
+                    it.sources.iter().any(|s| s == source)
+                        && now.saturating_sub(it.first_seen) <= WINDOW
+                })
+                .filter_map(|(i, it)| it.signal(key).map(|v| (i, v)))
+                .collect();
+            if pool.len() >= MIN_SAMPLE {
+                let values: Vec<f64> = pool.iter().map(|&(_, v)| v).collect();
+                for (&(i, _), pct) in pool.iter().zip(percentiles(&values)) {
+                    source_scores[i] = pct;
+                }
+            }
         }
-        let values: Vec<f64> = pool.iter().map(|&(_, v)| v).collect();
-        for (&(i, _), pct) in pool.iter().zip(percentiles(&values)) {
-            best[i] = Some(best[i].map_or(pct, |b| b.max(pct)));
+        for (i, it) in items.iter().enumerate() {
+            if it.sources.iter().any(|s| s == source) {
+                let pct = source_scores[i];
+                best[i] = Some(best[i].map_or(pct, |b| b.max(pct)));
+            }
         }
     }
     best.into_iter().map(|b| b.unwrap_or(NEUTRAL)).collect()
@@ -109,6 +114,17 @@ mod tests {
             .collect();
         items.push(item("blog", "feed:x", "none", 0.0));
         assert!(scores(&items, 0).iter().all(|&s| s == NEUTRAL));
+    }
+
+    #[test]
+    fn neutral_sources_participate_in_the_maximum() {
+        let mut items: Vec<Item> = (0..5)
+            .map(|i| item(&format!("h{i}"), "hn", "hn.points", i as f64))
+            .collect();
+        items[0].sources.push("arxiv".into());
+        items[1].sources.push("hf-papers".into());
+        items[1].set_signal("hf.upvotes", 1.0);
+        assert_eq!(scores(&items, 0), vec![0.5, 0.5, 0.5, 0.75, 1.0]);
     }
 
     #[test]

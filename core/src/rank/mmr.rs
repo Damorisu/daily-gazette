@@ -95,6 +95,24 @@ mod tests {
     }
 
     #[test]
+    fn similarity_calls_scale_with_limit_times_candidates() {
+        let cands: Vec<Candidate> = (0..4000).map(|i| cand(i, 1.0, "hn", None)).collect();
+        let calls = std::cell::Cell::new(0usize);
+        let picked = select(
+            &cands,
+            |_, _| {
+                calls.set(calls.get() + 1);
+                0.0
+            },
+            LIMITS,
+            30,
+        );
+        assert_eq!(picked.len(), 30);
+        assert!(calls.get() <= 30 * cands.len());
+        assert!(select(&cands, |_, _| panic!(), LIMITS, 0).is_empty());
+    }
+
+    #[test]
     fn caps_a_family_across_sources() {
         let mut cands: Vec<Candidate> = [
             "hf-models",

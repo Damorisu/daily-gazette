@@ -118,7 +118,20 @@ fn parse_args() -> Result<Args, String> {
     if args.command.is_empty() {
         return Err(String::new());
     }
+    validate_weights(args.weights)?;
     Ok(args)
+}
+
+fn validate_weights(w: Weights) -> Result<(), String> {
+    let components = [w.interest, w.popularity, w.freshness];
+    let sum: f64 = components.iter().sum();
+    if components.iter().any(|v| !v.is_finite() || *v < 0.0) || !sum.is_finite() || sum <= 0.0 {
+        return Err("가중치는 유한한 음이 아닌 수이고 합이 양수여야 함".into());
+    }
+    if !w.lambda.is_finite() || !(0.0..=1.0).contains(&w.lambda) {
+        return Err("λ는 0~1의 유한한 수여야 함".into());
+    }
+    Ok(())
 }
 
 fn main() -> ExitCode {
@@ -521,6 +534,59 @@ fn rank(core: &Core, args: &Args) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_invalid_ranking_weights() {
+        for value in [f64::NAN, f64::INFINITY, -0.1] {
+            assert!(
+                validate_weights(Weights {
+                    interest: value,
+                    ..Weights::default()
+                })
+                .is_err()
+            );
+            assert!(
+                validate_weights(Weights {
+                    lambda: value,
+                    ..Weights::default()
+                })
+                .is_err()
+            );
+        }
+        assert!(
+            validate_weights(Weights {
+                lambda: 1.1,
+                ..Weights::default()
+            })
+            .is_err()
+        );
+        assert!(
+            validate_weights(Weights {
+                interest: 0.0,
+                popularity: 0.0,
+                freshness: 0.0,
+                lambda: 0.7
+            })
+            .is_err()
+        );
+        assert!(
+            validate_weights(Weights {
+                interest: f64::MAX,
+                popularity: f64::MAX,
+                ..Weights::default()
+            })
+            .is_err()
+        );
+        for lambda in [0.0, 0.7, 1.0] {
+            assert!(
+                validate_weights(Weights {
+                    lambda,
+                    ..Weights::default()
+                })
+                .is_ok()
+            );
+        }
+    }
 
     #[test]
     fn curl_keeps_url_as_one_positional_argument() {
