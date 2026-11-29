@@ -29,17 +29,17 @@ Mac CLI ─ 같은 코어로 터미널에서 받기·순위 확인·가중치 �
 
 - 네트워크 요청은 Swift의 URLSession이 한다. Rust가 받을 주소 목록을 내주면 Swift가 받아서 응답 바이트를 Rust에 넘긴다. 그래서 Rust 코어에는 HTTP·TLS 의존성이 없다.
 - 코어는 "바이트를 받아 데이터를 내놓는" 함수들이라 Mac에서 고정 샘플로 테스트할 수 있다.
-- Mac CLI(`gazette-cli`)는 macOS에 들어 있는 `curl`을 하위 프로세스로 불러 받는다. 알고리즘은 앱 없이 터미널에서 다듬는다.
+- Mac CLI(`gazette-cli`)는 macOS에 들어 있는 `curl`을 하위 프로세스로 불러 받는다. 기본 설정과 URL 글로빙을 끄고 HTTP·HTTPS 요청과 리다이렉트만 허용한다. 응답은 배타 생성한 전용 임시 디렉터리에 받는다. 알고리즘은 앱 없이 터미널에서 다듬는다.
 - 글을 열 때는 `SFSafariViewController`를 쓴다. 읽기 모드는 지원하는 페이지에서만 가능하다. 앱 안의 본문 표시에는 별도 추출이 필요 없다. 핵심 문장에는 소스가 제공한 초록·피드 텍스트만 쓴다. 논문은 arXiv 초록 페이지와 PDF로 연결한다.
 
 C ABI 초안:
 
 ```c
-GzCore *gz_open(const char *data_dir);                   // 실패하면 NULL
-char   *gz_fetch_plan(GzCore *, int64_t now);            // 받을 요청 목록 JSON
+GzCore *gz_open(const char *data_dir);
+char   *gz_fetch_plan(GzCore *, int64_t now);
 char   *gz_ingest(GzCore *, const char *response_json, const uint8_t *body, size_t len);
-char   *gz_feed(GzCore *, const char *query_json);       // 탭·검색·태그별 목록 JSON
-char   *gz_event(GzCore *, const char *event_json);      // 노출·열기·저장·숨기기
+char   *gz_feed(GzCore *, const char *query_json);
+char   *gz_event(GzCore *, const char *event_json);
 void    gz_string_free(char *);
 void    gz_close(GzCore *);
 ```
@@ -69,14 +69,16 @@ void    gz_close(GzCore *);
 - arXiv RSS는 하루 한 번(미 동부 자정, 한국 시각 오후 1~2시) 갱신되고 주말·공휴일에는 새 글이 없다. 그 사이에는 다시 받지 않는다.
 - arXiv API(`export.arxiv.org/api/query`)는 3초에 한 번, 연결 하나로 제한된다. 과거 논문 검색이 필요할 때만 쓴다.
 - Papers with Code는 2025년 7월에 종료되어 Hugging Face 트렌딩 논문으로 넘어갔으므로 따로 받지 않는다.
-- 실패한 소스는 그 회차만 건너뛴다. 소스마다 최소 갱신 간격을 둔다.
+- 실패한 소스는 그 회차만 건너뛴다. 소스마다 최소 갱신 간격을 둔다(arXiv 6시간, HF 논문 2시간, HF 모델·스페이스 3시간, HN 30분, 그 밖의 피드 1시간).
+- 게시된 지 90일이 넘은 항목은 받아도 저장하지 않는다. Hugging Face 블로그 피드는 글 전체(900여 개)를 주기 때문이다.
+- 피드 항목의 링크가 arXiv 논문이면 논문 항목으로 합친다.
 
 ## 3. 알고리즘
 
 모두 직접 구현한다.
 
 ### 3.1 정규화
-- 모든 소스를 공통 항목으로 바꾼다: `{id, kind(paper|model|news|post), title, url, authors, text, published, source, signals, arxiv_id, tags}`.
+- 모든 소스를 공통 항목으로 바꾼다: `{id, kind(paper|model|space|news|post), title, url, authors, text, published, source, signals, arxiv_id, tags}`.
 - 피드 요약의 HTML은 태그를 걷어 내고 엔티티를 풀어 텍스트로 만든다.
 - URL·본문에서 arXiv id를 찾는다. 새 형식(`2511.01234`)과 옛 형식(`cs/0601001`)을 모두 받고, 버전(`v2`)은 뗀다. 정규식 없이 스캐너로 한다.
 
@@ -85,7 +87,7 @@ void    gz_close(GzCore *);
 - 한국어: 형태소 분석기 없이 음절 2-gram을 쓴다.
 
 ### 3.3 중복 묶기
-- 1차: arXiv id나 정규화 URL(`utm_*`·fragment 제거)이 같으면 한 항목으로 합치고 신호를 모은다. HF Daily Papers, arXiv, HN에 같은 논문이 올라오면 카드 하나가 된다.
+- 1차: arXiv id나 정규화 URL(`utm_*`·fragment 제거)이 같으면 한 항목으로 합치고 신호를 모은다. HF Daily Papers, arXiv, HN에 같은 논문이 올라오면 카드 하나가 된다. 메타데이터는 arXiv, HF, 일반 피드, HN 순으로 우선하며 같은 주 소스의 새 응답은 제목·링크와 비어 있지 않은 저자·본문을 갱신한다.
 - 2차: 제목이 거의 같은 항목을 묶는다.
   - 제목의 문자 3-gram으로 MinHash 서명(해시 64개)을 만들고, 16밴드 × 4행 LSH로 후보를 찾는다.
   - 후보는 실제 Jaccard를 다시 계산해 0.6 이상일 때만 잇는다. 이어진 항목들을 union-find로 "같은 소식" 묶음으로 만든다.
@@ -140,7 +142,7 @@ void    gz_close(GzCore *);
   - `model.bin`: 회귀 가중치(2^18 × f32, 1 MiB)
   - `state.json`: 소스별 마지막 갱신 시각
 - 저장하지 않은 항목은 90일이 지나면 지운다. 수천 건 수준이라 시작할 때 모두 메모리에 올린다. SQLite는 쓰지 않는다.
-- 파일은 같은 디렉터리의 임시 파일에 완전히 쓴 뒤 rename해서 파일 하나의 교체를 원자적으로 한다. 여러 파일의 일관성과 전원 손실 때의 내구성까지 보장하지는 않는다.
+- 파일은 같은 디렉터리에 고유 이름으로 배타 생성한 임시 파일에 완전히 쓴 뒤 rename해서 파일 하나의 교체를 원자적으로 한다. 여러 파일의 일관성과 전원 손실 때의 내구성까지 보장하지는 않는다.
 
 ## 5. 앱 화면
 
@@ -157,10 +159,13 @@ void    gz_close(GzCore *);
 daily-gazette/
 ├── Cargo.toml                 워크스페이스
 ├── core/                      Rust 코어 (staticlib + rlib)
+│   ├── tests/sources.rs       소스별 고정 샘플 통합 테스트
 │   └── src/
-│       ├── lib.rs, ffi.rs     C ABI
-│       ├── json.rs, time.rs   JSON, 날짜
-│       ├── sources/{arxiv,hf,hn,rss}.rs
+│       ├── lib.rs             Core: 받기 계획, 응답 반영, 저장
+│       ├── ffi.rs             C ABI (4단계)
+│       ├── json.rs, xml.rs, html.rs, url.rs, time.rs
+│       ├── item.rs, config.rs, store.rs
+│       ├── sources/{arxiv,feed,hf,hn}.rs
 │       ├── text/{token,stem,html,minhash,tfidf,bm25,textrank}.rs
 │       ├── rank/{interest,logreg,popularity,mmr,trend}.rs
 │       └── store.rs
@@ -176,7 +181,7 @@ daily-gazette/
 외부 크레이트는 쓰지 않는다.
 
 - 네트워크를 URLSession에 맡겨서 이전 계획의 `ureq`·`rustls`가 빠졌다. 원문 표시는 Safari 뷰에 맡겨서 `scraper`도 빠졌다. Safari 뷰는 추출한 본문을 코어에 돌려주지 않는다.
-- 피드 XML도 직접 파싱한다. 필요한 것은 요소·속성·텍스트·CDATA·주석·처리 명령, XML 기본 엔티티와 숫자 참조, 네임스페이스 해석이다. 피드는 1 MB 이하라 트리로 한 번에 읽는다. 닫는 태그가 어긋나면 가장 가까운 같은 이름의 열린 요소까지 닫는다. UTF-8이 아닌 인코딩 선언은 오류로 본다. 처음에는 `quick-xml`을 쓰려 했지만, 이 범위는 직접 만들 수 있어 뺐다.
+- 피드 XML도 직접 파싱한다. 필요한 것은 요소·속성·텍스트·CDATA·주석·처리 명령, XML 기본 엔티티와 숫자 참조, 네임스페이스 해석이다. 피드는 1 MB 이하라 트리로 한 번에 읽는다. 닫는 태그가 어긋나면 가장 가까운 같은 이름의 열린 요소까지 닫는다. UTF-8이 아닌 인코딩 선언과 128단계를 넘는 중첩은 오류로 본다. 처음에는 `quick-xml`을 쓰려 했지만, 이 범위는 직접 만들 수 있어 뺐다.
 - Swift 쪽은 시스템 프레임워크만 쓴다: SwiftUI, Foundation, SafariServices, BackgroundTasks.
 - 직접 만드는 것: JSON, XML, 날짜 파싱, HTML 태그 제거, URL 정규화, 토큰화·어간, MinHash·LSH, TF-IDF, BM25, TextRank, 로지스틱 회귀, MMR, 트렌드 z-점수, 역색인, 저장 형식, C ABI, XCFramework 빌드 스크립트.
 

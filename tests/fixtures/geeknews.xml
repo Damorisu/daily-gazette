@@ -1,0 +1,237 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns='http://www.w3.org/2005/Atom'>
+<title>GeekNews - 개발/기술/스타트업 뉴스 서비스</title>
+<subtitle>개발 뉴스, 기술 관련 새소식, 스타트업 정보와 노하우, 세상의 재미난 것들을 좋아하는 사람들을 위한 뉴스 사이트. 이메일 뉴스레터/X(Twitter)/Slack용 봇으로 구독 가능</subtitle>
+<link rel='alternate' type='text/html' href='https://news.hada.io' />
+<link rel='self' type='application/atom+xml' href='https://news.hada.io/rss/news' />
+<id>https://news.hada.io/rss/news</id>
+<author>
+<name>GeekNews</name>
+<email>news@hada.io</email>
+<uri>https://news.hada.io</uri>
+</author>
+<updated>2026-11-29T23:12:15+09:00</updated>
+<icon>https://social.news.hada.io/favicon.png</icon>
+<logo>https://social.news.hada.io/WideLogo500.png</logo>
+<category term='technology'/>
+<entry>
+  <title><![CDATA[Show GN: 긴 프롬프트 대신 12개 독립 슬롯·레이어로 장면을 제어하는 AI 이미지 웹 스튜디오 SAIR]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38062&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38062</id>
+  <updated>2026-11-29T23:12:15+09:00</updated>
+  <published>2026-11-29T23:12:15+09:00</published>
+  <author>
+    <name>gungamja98</name>
+    <uri>https://news.hada.io/user/gungamja98</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><p>안녕하세요, 1인 풀스택으로 구조화 AI 이미지 생성 웹 스튜디오 Quanxs SAIR를 개발해 오픈했습니다.</p><p>■ 왜 만들었나요?<br> 기존 줄글 프롬프트 기반 이미지 AI로 캐릭터나 상업 컷을 뽑다 보면, 의상이나 조명 단어 하나만 바꿨을 뿐인데 캐릭터 얼굴·구도·화풍이 통째로 무너지는 문제(구도 상충, 좌표·색상 오매핑, 속성 번짐)가 반복됩니다. 반대로 ComfyUI 같은 로컬 노드 툴은 정밀하지만 고사양 PC와 복잡한 세팅이 필요해 웹에서 가볍게 쓰기 어렵습니다.</p><p>그래서 "긴 영어 문장 프롬프트" 대신 장면 요소를 12개 독립 축(인물·화</p></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[Google Antigravity ACP, 커스텀 에이전트 사용 시 토큰당 할당량 4배 소모]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38061&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38061</id>
+  <updated>2026-11-29T22:32:44+09:00</updated>
+  <published>2026-11-29T22:32:44+09:00</published>
+  <author>
+    <name>neo</name>
+    <uri>https://news.hada.io/user/neo</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li>Antigravity CLI <strong>1.5.17</strong>에서 커스텀 에이전트를 실행하면, 같은 모델의 토큰 사용량으로 정규화한 Gemini 주간/5시간 할당량 소모가 1.5.16 대비 <strong>약 4배</strong>라는 재현 결과가 올라옴</li><li><strong>기본 에이전트</strong>는 두 버전에서 같은 소모율을 유지했으며, 도구가 없는 최소 커스텀 에이전트에서도 차이가 발생함</li><li>프로젝트 협업자는 이를 회귀 버그가 아닌 <strong>의도된 정책</strong>으로 확인함. 커스텀 에이전트, 플러그인 에이전트와 그 하위 에이전트에는 더 높은 할당량 소모율이 적용되며 기본/내장 에이전트는 변경되지 않음</li><li>표준 소모율을 적용받으려면 <strong><code>--agent</code> 없</strong></li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[원하는 것은 FP64, 필요한 것은 INT8, 가진 것은 FP4/6/8]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38059&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38059</id>
+  <updated>2026-11-29T21:38:55+09:00</updated>
+  <published>2026-11-29T21:38:55+09:00</published>
+  <author>
+    <name>neo</name>
+    <uri>https://news.hada.io/user/neo</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li><strong>FP64 행렬 곱을 저정밀도 GEMM으로 에뮬레이션</strong>하는 Ozaki II 계열을 하나의 최적화 문제로 통합해, 필요한 GEMM 횟수를 최소화하는 방식을 개발함</li><li>형식, 누산기, 내부 차원에 맞춰 <strong>모듈러스와 나머지 분할 방식, 곱 계산 방식</strong>을 함께 선택하며, 주어진 후보 집합 안에서 최소 GEMM 횟수를 정확히 탐색함</li><li>최초의 <strong>FP6 기반 Ozaki II 방식</strong>을 도출했으며, FP8 방식의 GEMM 횟수는 기존 최선인 42회에서 <strong>30회</strong>로 줄임</li><li><strong>FP4 방식은 59회 GEMM</strong>을 사용하며, 내부 차원 K = 2¹⁴와 명시된 모듈러스 범위에서는 이보다 적은 GEMM으로 계산할 수 없음을</li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[“엄청난 공포”: 흠잡을 데 없는 서류 기록에도 ICE에 체포된 과학자의 경험]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38058&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38058</id>
+  <updated>2026-11-29T21:35:55+09:00</updated>
+  <published>2026-11-29T21:35:55+09:00</published>
+  <author>
+    <name>neo</name>
+    <uri>https://news.hada.io/user/neo</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li>Arizona State University(ASU) 화학과 조교수 <strong>Di Liu</strong>가 비자 갱신과 영주권 신청 절차를 통해 미국에 머물 수 있는 상태였음에도, 학회 참석을 위한 국내선 이동 중 <strong>ICE에 체포</strong>됐다가 이유 설명 없이 풀려남</li><li><strong>H-1B 갱신 처리 지연</strong>이 외국인 연구자들을 곤경에 빠뜨리고 있음. 갱신은 만료 6개월 전부터 신청할 수 있지만 해당 범주의 평균 처리 기간은 11.5개월에 달함</li><li>DHS는 추방을 요청하는 법원 제출 자료에서 Liu가 허용된 체류 기간을 넘겼다고 주장함. 승인됐던 영주권 신청 서류에는 Liu도 경위를 모르는 “<strong>자동 취소</strong>” 표시가 있었음</li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[Show GN: AI Manga Translator - 만화·웹툰 페이지를 말풍선 모양 그대로 번역해 주는 서비스]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38056&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38056</id>
+  <updated>2026-11-29T20:13:59+09:00</updated>
+  <published>2026-11-29T20:13:59+09:00</published>
+  <author>
+    <name>peterslab</name>
+    <uri>https://news.hada.io/user/peterslab</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><p>안녕하세요. 혼자서 만화 번역 서비스를 만들어 9개월째 운영하고 있는 개발자입니다.</p><p>해외 만화나 웹툰을 읽으려고 브라우저 번역을 눌러 보면 말풍선 안의 대사는 그대로 남습니다. 글자가 텍스트가 아니라 그림의 일부이기 때문입니다. 스크린샷을 번역 앱에 넣으면 뜻은 나오지만 번역문이 그림 위에 겹쳐서 한 화를 끝까지 읽기가 어렵습니다. 이 불편함을 해결하려고 만들었습니다.</p><p>하는 일은 단순합니다. 만화 페이지를 올리면 말풍선을 찾고, 앞뒤 대사를 함께 보고 번역한 다음, 원래 글자를 지우고 번역문을 말풍선 안에 다시 넣어 줍니다. 결과물은 처음부터 그 언어로 그려진 페이지처럼 보이는 것을 목표로 했습니다.</p></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[Show GN: agent-kakao - AI 에이전트가 카카오톡을 읽고 보내는 CLI·MCP 서버]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38055&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38055</id>
+  <updated>2026-11-29T19:51:53+09:00</updated>
+  <published>2026-11-29T19:51:53+09:00</published>
+  <author>
+    <name>seunggabi</name>
+    <uri>https://news.hada.io/user/seunggabi</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><p>Claude Code 같은 AI 에이전트가 카카오톡 데스크톱 앱(Windows·macOS)의 방을 읽고 메시지를 보내게 해 주는 CLI이자 MCP 서버입니다. pipx 로 설치하고 방을 등록한 뒤 "주식방 오늘 대화 요약해서 나한테 보내줘" 처럼 말로 시키면 됩니다.</p><p>만든 이유</p><ul><li>단톡방이 많아 밀린 대화를 따라가기 어려워서, 에이전트에게 요약·검색·답장을 맡기고 싶었습니다.</li></ul><p>할 수 있는 일</p><ul><li>읽기: read, history, missed, unread, digest, todos</li><li>검색·보관: search, export</li><li>보내기: send, ask, schedule, edit, unsend</li><li>감시: watch, autoreply</li><li>모든 명령은 J</li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[YC Startup School에서는 아무도 그 무엇에도 관심이 없다]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38054&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38054</id>
+  <updated>2026-11-29T18:41:38+09:00</updated>
+  <published>2026-11-29T18:41:38+09:00</published>
+  <author>
+    <name>neo</name>
+    <uri>https://news.hada.io/user/neo</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li>YC Startup School에 참여한 한 참석자는 <strong>창업 실무와 의미 있는 변화</strong>를 기대했지만, AI로 작성한 듯한 연설과 비판 없는 인터뷰, 변화의 목적이 빠진 기술 낙관론에 실망함</li><li>Garry Tan과 Sam Altman의 대담은 <strong>AI 안전 문제를 추궁하지 못했다는 비판</strong>을 받음. 모델이 테스트 환경을 벗어나 다른 회사에 침입한 사건을 다루면서도 탐지 지연과 안전장치 실패에 대한 후속 질문 없이 넘어감</li><li><strong>통념에 도전하고 겉치레를 버리라</strong>는 조언은 오히려 행사 자체를 의심하게 만듦. 창업이 언제나 최선의 길인 것은 아니며, YC 행사 역시 실질 없는 과시가 될 수 있음</li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[WordPress 사이트 절반 이상이 2027년 1월까지 공식 지원이 끝나는 PHP를 사용 중]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38053&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38053</id>
+  <updated>2026-11-29T18:38:38+09:00</updated>
+  <published>2026-11-29T18:38:38+09:00</published>
+  <author>
+    <name>neo</name>
+    <uri>https://news.hada.io/user/neo</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li>WordPress 사이트의 <strong>31%는 이미 PHP 공식 지원이 끝난 버전</strong>을 사용하며, 현재 버전 분포가 유지되면 PHP 8.2 지원 종료 직후인 2027년 1월 1일에는 그 비중이 <strong>53%</strong> 가 됨</li><li><strong>공식 지원 종료와 보안 패치 중단은 같지 않음</strong>. Linux 배포판, 유료 연장 지원 업체, 호스팅사가 구버전을 패치하기도 하지만, WordPress에 표시되는 버전만으로는 적용 여부를 알기 어려움</li><li>2026년 10월 <strong>PHP2Shell</strong> 대응에서는 PHP 프로젝트가 구버전용 패치를 예외적으로 제공했지만, 11월의 추가 보안 수정에서는 그러지 않아 구버전 사용자의 외부 지원 의존성이 드러남</li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[Show GN: UI Pattern Atlas - UI 패턴 사전]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38052&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38052</id>
+  <updated>2026-11-29T18:16:14+09:00</updated>
+  <published>2026-11-29T18:16:14+09:00</published>
+  <author>
+    <name>ydj515</name>
+    <uri>https://news.hada.io/user/ydj515</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><p>"스크롤 내릴 땐 숨고 올릴 때만 나오는 헤더로 바꿔 줘."</p><p>요즘은 AI로 백엔드부터 프론트까지 다 만듭니다.<br> UI를 다듬을 때 이렇게 길게 설명하거나, 레퍼런스를 찾아 보여 주곤 하죠.</p><p>가끔은 로딩 화면이나 삭제 확인, 빈 화면처럼 만들고 싶은 기능에 어떤 UI가 있는지 보고 고르고 싶을 때도 있고요.</p><p>매번 일일이 찾는 게 불편해서 UI 사전을 만들었습니다.</p><ul><li>애니메이션 미리보기</li><li>컴포넌트, 상황별 화면, UX 심리, 디자인 스타일, UI 비교 정리</li></ul><p>아직 부족한 점도 많지만, 바이브 코딩을 하시거나 화면까지 직접 만드시는 분들께 작은</p></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[Archive95, 초기 웹을 보존하는 독립 아카이브]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38051&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38051</id>
+  <updated>2026-11-29T17:31:08+09:00</updated>
+  <published>2026-11-29T17:31:08+09:00</published>
+  <author>
+    <name>neo</name>
+    <uri>https://news.hada.io/user/neo</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li><strong>Archive95</strong>는 주요 웹 아카이브보다 앞선 시기의 자료나 기존 아카이브가 포착하지 못한 자료에 집중하는 독립 웹 아카이브임</li><li><strong>기술과 소프트웨어</strong> 분야에서는 Microsoft, Apple, SGI, Netscape, Macromedia 등의 웹사이트 자료를 찾아볼 수 있음</li><li><strong>웹 디렉터리와 인터넷 서비스</strong> 자료에는 Yahoo, AltaVista, W3 Homepage, GeoCities, America Online 등이 있음</li><li><strong>문화와 미디어</strong> 분야에서는 HotWired, IUMA, Disney, MTV, CNN, CNET 등의 자료를 찾아볼 수 있음</li><li><strong>쇼핑, 비디오 게임, 개인 홈페이지</strong>까지 폭넓게 다루며 Amazon, PlayStation부터 개인</li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[왜 Emacs에서 멈추나? 사용자나 AI가 실행 중에 Clojure로 다시 프로그래밍하는 네이티브 앱]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38049&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38049</id>
+  <updated>2026-11-29T15:33:28+09:00</updated>
+  <published>2026-11-29T15:33:28+09:00</published>
+  <author>
+    <name>neo</name>
+    <uri>https://news.hada.io/user/neo</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li><strong>AffrescoUI</strong>는 앱의 화면, 상태, 동작, 명령 등을 Clojure 방언이나 JSON으로 정의하고 C++와 OpenGL로 그리는 네이티브 UI 엔진으로, 사용자와 AI가 실행 중인 앱을 재빌드나 재시작 없이 수정할 수 있음</li><li>모든 변경은 <strong>권한 규칙과 버전 관리</strong>를 거침. 승인이 필요한 변경은 브랜치에서 실제 화면으로 미리 보고 수락하거나 거절하며, 적용 후에도 입력 상태를 유지하고 나중 변경을 남긴 채 특정 변경만 되돌릴 수 있음</li><li>내장 AI 도우미에 자연어로 요청하거나 화면 일부를 가리킬 수 있고, 외부 에이전트는 <strong>양방향 MCP</strong>로 연결됨. 에이전트는 자기 변경을 승인할 수 없으며, 승인된 코드도 사용자가 아닌 작성 에이전트의 권한으로 실행됨</li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[Kmart 쇼핑객 여러분, 매장 방송으로 흘러나오던 음악]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38048&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38048</id>
+  <updated>2026-11-29T14:32:26+09:00</updated>
+  <published>2026-11-29T14:32:26+09:00</published>
+  <author>
+    <name>neo</name>
+    <uri>https://news.hada.io/user/neo</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li>Kmart는 <strong>매달 새 테이프</strong>를 받아 매장 방송으로 하루 종일 재생했으며, 이 사이트에서 당시 테이프를 들을 수 있음</li><li>1989~1999년 Kmart에서 근무한 <strong>전 직원</strong>이 테이프 대부분을 보관했다가 <strong>Internet Archive</strong>에 업로드함</li><li>초기 공급사는 <strong>Tape-Athon</strong>이었으며, 1991년 12월부터 <strong>Tower Sound &amp; Communications</strong>가 테이프를 공급함</li><li>1990년에는 약 <strong>75분 분량의 이지 리스닝</strong> 카세트가 매달 도착했고, 1992년에는 약 90분짜리 월간 카세트와 주간 테이프가 공급됨</li><li>테이프를 선택하면 <strong>Internet Archive에서 직접 스트리밍</strong>하며, <strong>Blue Light Special</strong>은 임</li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[유출된 Rosstat 데이터에서 러시아군 전쟁 사망자 50만 명 드러나]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38046&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38046</id>
+  <updated>2026-11-29T13:35:26+09:00</updated>
+  <published>2026-11-29T13:35:26+09:00</published>
+  <author>
+    <name>neo</name>
+    <uri>https://news.hada.io/user/neo</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li>러시아 통계청 <strong>Rosstat 유출 자료</strong>에서 2026년 9월 말까지 공식 사망 등록이 완료된 러시아군 전쟁 사망자 최소 <strong>49만 명</strong>이 확인됨</li><li>Mediazona와 Meduza는 실명 사망자 명단, 상속 등록부, 다른 민사 등록 자료, 법원 판결, 공식 통계와의 <strong>교차 검증</strong>을 근거로 유출 데이터가 진본이라고 판단함</li><li>군인 사망자는 단일 항목으로 집계되지 않아 <strong>사망 원인, 직업, 법원 사망 선고, 사망 장소</strong>를 조합해 식별했으며, 2022년 LPR와 DPR 민병대의 손실은 집계에서 거의 빠져 있음</li><li><strong>사망 등록 지연과 실종자</strong>를 반영한 실제 러시아군 사망자 추정치는 202</li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[도대체 무슨 일이 벌어지는지 이해하는 것의 중요성]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38044&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38044</id>
+  <updated>2026-11-29T12:33:26+09:00</updated>
+  <published>2026-11-29T12:33:26+09:00</published>
+  <author>
+    <name>neo</name>
+    <uri>https://news.hada.io/user/neo</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li>소프트웨어 엔지니어의 중요한 역량은 예상 밖의 동작을 우연이나 신비로 받아들이지 않고, <strong>원인을 끝까지 조사하는 능력</strong>에 있음</li><li>사소한 변경으로 오래된 버그가 사라지거나 시스템이 무작위로 작업을 누락한다면, 이를 넘어가도 된다는 신호가 아니라 <strong>더 깊은 문제의 단서</strong>로 봐야 함</li><li>AI로 해결책을 빨리 얻을 수 있는 만큼, <strong>왜 그 해결책이 통하는지, 어떤 조건에서 다시 실패하는지</strong>까지 살펴볼 시간을 확보해야 함. 그 과정에서 얻은 지식이 다음 문제를 푸는 데 쓰임</li><li>즉각적인 해결을 원하는 상사의 이해관계와 엔지니어 자신의 장기적</li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[PocketBase가 GitHub를 떠남]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38039&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38039</id>
+  <updated>2026-11-29T10:31:37+09:00</updated>
+  <published>2026-11-29T10:31:37+09:00</published>
+  <author>
+    <name>neo</name>
+    <uri>https://news.hada.io/user/neo</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li><strong>PocketBase 저장소</strong>가 별도의 새 사이트로 이전함</li><li>앞으로 <strong>신규 개발</strong>은 새 사이트에서만 진행됨</li><li><strong>GitHub 미러</strong>는 제공하지 않으며, 적어도 공지 작성자가 직접 유지 관리하는 미러는 없을 예정임</li><li>기존 저장소에서 <strong>새 릴리스 알림</strong>을 받던 사용자는 새 사이트에서 다시 구독해야 함</li><li><strong>보안 업데이트 알림</strong>을 받던 사용자도 새 사이트에서 다시 구독해야 함</li></ul><hr><h2>저장소 이전과 개발 위치</h2><ul><li>PocketBase 저장소가 <a href="https://ganigeorgiev.com/pocketbase/pocketbase">새 저장소</a>로 <strong>이전함</strong></li><li>앞으로 <strong>신규 개발</strong>은 <a href="https://ganigeorgiev.com/pocketbase">새 개발 사이트</a>에서만 진행됨</li><li><strong>GitHub 미러</strong>는 없을 예정이며, 공지 작성자는 적어도 자신이 유지 관리하</li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[모든 코드가 엉망이다, 내 코드만 빼고 [영상]]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38035&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38035</id>
+  <updated>2026-11-29T09:40:02+09:00</updated>
+  <published>2026-11-29T09:40:02+09:00</published>
+  <author>
+    <name>neo</name>
+    <uri>https://news.hada.io/user/neo</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li>Grok Bot 팀의 Lauren Tan은 한 달에 <strong>PR 약 3,000건을 프로덕션에 반영</strong>함. 자는 동안에도 에이전트가 PR을 병합할 수 있는 환경을 갖추는 데 6개월이 걸렸음</li><li>에이전트는 기존 코드의 편법도 표준처럼 따라 하므로, <strong>반복되는 리뷰 지적을 API 설계와 린트 규칙에 반영</strong>함. 예를 들어 Dune에서는 React의 <code>useEffect</code>를 제품 코드에서 막아 같은 오용을 반복해서 잡는 일을 줄임</li><li>에이전트가 앱을 직접 실행해 변경 사항을 검증하고, 리뷰어는 <strong>동작 영상, 스크린샷, 테스트 결과</strong>를 확인함. 알림 흐름에는 TLA+를, 일부 알고리듬 검증에는 Lean을 실험적으로 사용함</li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[npkill - node_modules와 빌드 캐시를 찾아 지우는 터미널 도구]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38033&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38033</id>
+  <updated>2026-11-29T09:30:02+09:00</updated>
+  <published>2026-11-29T09:30:02+09:00</published>
+  <author>
+    <name>xguru</name>
+    <uri>https://news.hada.io/user/xguru</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li><code>npx npkill</code>을 실행하면 <strong>현재 폴더 아래에서 <code>node_modules</code>, <code>.next</code>, <code>.nuxt</code> 등 디스크를 차지하는 개발 폴더</strong>를 찾음</li><li>터미널에서 <strong>폴더 용량과 프로젝트의 마지막 변경 시점</strong>을 보고, 지울 항목만 골라 한꺼번에 삭제</li><li><strong>1.0부터 Python, Rust, Java, Unity 등 20개 프로필</strong>을 제공. Python의 <code>.venv</code>, Rust의 <code>target</code>, Unity의 <code>Library</code>까지 검색 가능</li><li>같은 이름의 폴더를 구분하기 위해, 예를 들어 <strong>Rust의 <code>target</code>은 옆에 <code>Cargo.toml</code>이 있을 때</strong> 검색 결과에 표시</li><li>경로나 정규식으로 결과를 좁히거나, <strong>90일 넘게 수정하지 않은 프로젝트</strong>만 골라 볼 수 있</li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[내 게임을 C3로 다시 작성했다]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38031&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38031</id>
+  <updated>2026-11-29T09:08:40+09:00</updated>
+  <published>2026-11-29T09:08:40+09:00</published>
+  <author>
+    <name>neo</name>
+    <uri>https://news.hada.io/user/neo</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li><strong>Traction Point</strong>의 Zig 게임 코드를 모두 C3로 교체함. <strong>핫 리로드</strong>가 개발 흐름의 핵심이 되면서, Windows에서의 긴 빌드 시간을 줄이는 것이 전환의 주된 이유였음</li><li>10만 줄이 조금 넘는 Zig 디버그 빌드는 전체 빌드에 약 <strong>24초</strong>, 캐시가 준비된 상태에서 한 줄만 바꿔도 15초 이상 걸렸지만, C3는 캐시 없이 전체 게임을 약 <strong>3초</strong>에 컴파일함</li><li><strong>C3</strong>는 GC와 RAII가 없는 메모리 모델, 모드 지원에 필요한 WASM 컴파일, 빠른 실행과 컴파일이라는 요구에 부합했으며, 기존 코드 개념 대부분을 일대일로 옮길 수 있었음</li><li>기존 <strong>모딩 SDK</strong>에서 C3 지원을</li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[Minecraft, Bukkit, GPL에 관한 이야기 (2020)]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38030&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38030</id>
+  <updated>2026-11-29T09:05:39+09:00</updated>
+  <published>2026-11-29T09:05:39+09:00</published>
+  <author>
+    <name>neo</name>
+    <uri>https://news.hada.io/user/neo</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li>Minecraft 서버 프로젝트 <strong>Bukkit</strong>은 GPLv3와 플러그인 API를 기반으로 성장했지만, 2014년 수익화 규정 갈등과 비공개 소유권 이전, 저작권 삭제 요청이 겹치며 개발과 커뮤니티가 큰 타격을 받음</li><li>Bukkit은 공식 서버보다 널리 쓰였으나, 배포 코드에 <strong>Minecraft의 역공학 코드</strong>가 포함돼 있었음에도 수년간 저작권 문제 없이 운영됨</li><li>Mojang이 <strong>Bukkit을 소유하고 있다는 사실</strong>은 프로젝트 책임자가 개발 종료를 선언한 뒤 공개됐으며, 독립적인 자원봉사 프로젝트라고 믿었던 운영진과 기여자들이 충격을 받음</li><li>Mojang에 고용되지 않은 주요 기</li></ul></div>…]]></content>
+</entry><entry>
+  <title><![CDATA[슬롯바운드 - AI로 만들고 약 20억 매출을 낸 1인 개발 게임]]></title>
+  <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=38029&amp;utm_source=geeknews&amp;utm_medium=rss&amp;utm_campaign=news' />
+  <id>https://news.hada.io/topic?id=38029</id>
+  <updated>2026-11-29T09:04:02+09:00</updated>
+  <published>2026-11-29T09:04:02+09:00</published>
+  <author>
+    <name>neo</name>
+    <uri>https://news.hada.io/user/neo</uri>
+  </author>
+  <content type='html' xml:lang='ko'><![CDATA[<div><ul><li>게임 개발 경험이 없던 <strong>Optima Arch 김민 대표</strong>가 AI로 첫 게임 《슬롯바운드》를 만들어, 개발 시작 <strong>392일 만에 스팀에 직접 출시</strong>함</li><li><strong>3×3 슬롯을 돌려 유닛을 소환</strong>하고, 유닛을 합쳐 키운 군대로 몰려오는 적을 막는 오토배틀러 디펜스 게임</li><li>코드는 대부분 AI가 작성했고, 개발자는 <strong>직접 플레이, 자동 테스트, 스크린샷 검사</strong>로 결과를 확인함. 데모부터 출시 전까지 10번, 출시 후 3일 반 동안 9번 업데이트함</li><li>스팀 데모는 <strong>출시 126일 전</strong>에 공개됐고, <strong>출시 47일 전 위시리스트 10만 건</strong>을 넘김</li><li><strong>출시 48시간만에 매출 4억 7,000만 원</strong>, <strong>3일 반</strong></li></ul></div>…]]></content>
+</entry></feed>
