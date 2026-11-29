@@ -105,10 +105,22 @@ pub fn rank(
     now: i64,
     limit: usize,
 ) -> Vec<Ranked> {
+    rank_where(items, analysis, keywords, weights, now, limit, |it| {
+        kinds.is_none_or(|ks| ks.contains(&it.kind))
+    })
+}
+
+pub fn rank_where(
+    items: &[Item],
+    analysis: &Analysis,
+    keywords: &[String],
+    weights: Weights,
+    now: i64,
+    limit: usize,
+    allow: impl Fn(&Item) -> bool,
+) -> Vec<Ranked> {
     let candidates: Vec<usize> = (0..items.len())
-        .filter(|&i| {
-            is_candidate(&items[i], now) && kinds.is_none_or(|ks| ks.contains(&items[i].kind))
-        })
+        .filter(|&i| is_candidate(&items[i], now) && allow(&items[i]))
         .collect();
     let pop = popularity::scores(items, now);
     let int = interest(analysis, keywords, &candidates);
