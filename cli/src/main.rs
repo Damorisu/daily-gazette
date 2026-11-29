@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -5,6 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 use gazette_core::item::{Item, Kind};
+use gazette_core::text::Analysis;
 use gazette_core::{Core, Request, Response, time};
 
 const USAGE: &str = "\
@@ -14,6 +16,9 @@ gazette-cli — 논문·IT 뉴스·허깅페이스 소식 모으기
   gazette-cli [--data 폴더] fetch [--force]
   gazette-cli [--data 폴더] list [--kind 종류] [--source 소스] [--limit 개수]
   gazette-cli [--data 폴더] sources
+  gazette-cli [--data 폴더] search <질의> [--limit 개수]
+  gazette-cli [--data 폴더] dupes
+  gazette-cli [--data 폴더] show <항목 id>
 
   --data     저장 폴더 (기본: data)
   --force    갱신 간격과 조건부 요청을 무시하고 모두 받는다
@@ -31,6 +36,7 @@ struct Args {
     kind: Option<Kind>,
     source: Option<String>,
     limit: usize,
+    rest: Vec<String>,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -41,6 +47,7 @@ fn parse_args() -> Result<Args, String> {
         kind: None,
         source: None,
         limit: 30,
+        rest: Vec::new(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
@@ -61,6 +68,7 @@ fn parse_args() -> Result<Args, String> {
             cmd if !cmd.starts_with('-') && args.command.is_empty() => {
                 args.command = cmd.to_string()
             }
+            word if !word.starts_with('-') => args.rest.push(word.to_string()),
             other => return Err(format!("모르는 인자: {other}")),
         }
     }
@@ -91,6 +99,12 @@ fn main() -> ExitCode {
             sources(&core);
             Ok(())
         }
+        "search" => search(&core, &args),
+        "dupes" => {
+            dupes(&core);
+            Ok(())
+        }
+        "show" => show(&core, &args),
         other => Err(format!("모르는 명령: {other}")),
     });
     match result {
@@ -284,18 +298,112 @@ fn list(core: &Core, args: &Args) {
         .filter(|it| args.source.as_ref().is_none_or(|s| it.sources.contains(s)))
         .collect();
     items.sort_by_key(|it| std::cmp::Reverse(it.published));
+    let analysis = Analysis::build(core.items());
+    let index = position_map(core.items());
     for it in items.iter().take(args.limit) {
-        println!(
-            "[{}] {}  {}  ({})",
-            kind_label(it.kind),
-            time::format_date(it.published, KST),
-            signal_summary(it),
-            it.sources.join(", ")
-        );
-        println!("    {}", it.title);
-        println!("    {}", it.url);
+        print_item(it, &analysis.tags(index[it.id.as_str()], TAGS));
     }
     println!("{}개 중 {}개", items.len(), items.len().min(args.limit));
+}
+
+const TAGS: usize = 4;
+const SIMILAR_MIN: f32 = 0.1;
+
+fn position_map(items: &[Item]) -> HashMap<&str, usize> {
+    items
+        .iter()
+        .enumerate()
+        .map(|(i, it)| (it.id.as_str(), i))
+        .collect()
+}
+
+fn print_item(it: &Item, tags: &[String]) {
+    println!(
+        "[{}] {}  {}  ({})",
+        kind_label(it.kind),
+        time::format_date(it.published, KST),
+        signal_summary(it),
+        it.sources.join(", ")
+    );
+    println!("    {}", it.title);
+    if !tags.is_empty() {
+        let shown: Vec<String> = tags.iter().map(|t| format!("#{t}")).collect();
+        println!("    {}", shown.join(" "));
+    }
+    println!("    {}", it.url);
+}
+
+fn search(core: &Core, args: &Args) -> Result<(), String> {
+    let query = args.rest.join(" ");
+    if query.trim().is_empty() {
+        return Err("검색어가 필요함".to_string());
+    }
+    let items = core.items();
+    let analysis = Analysis::build(items);
+    let hits = analysis.search(&query, args.limit);
+    for (i, score) in &hits {
+        print!("{score:>6.2} ");
+        print_item(&items[*i], &analysis.tags(*i, TAGS));
+    }
+    println!("\"{query}\": {}개", hits.len());
+    Ok(())
+}
+
+fn dupes(core: &Core) {
+    let items = core.items();
+    let analysis = Analysis::build(items);
+    for group in &analysis.clusters {
+        println!("같은 소식 {}곳", group.len());
+        for &i in group {
+            println!(
+                "    [{}] {}  ({})",
+                kind_label(items[i].kind),
+                items[i].title,
+                items[i].sources.join(", ")
+            );
+        }
+    }
+    println!("묶음 {}개", analysis.clusters.len());
+}
+
+fn show(core: &Core, args: &Args) -> Result<(), String> {
+    let id = args.rest.first().ok_or("항목 id가 필요함")?;
+    let items = core.items();
+    let index = position_map(items);
+    let &i = index
+        .get(id.as_str())
+        .ok_or_else(|| format!("항목이 없음: {id}"))?;
+    let analysis = Analysis::build(items);
+    let it = &items[i];
+    print_item(it, &analysis.tags(i, 6));
+    if !it.authors.is_empty() {
+        println!("    저자: {}", it.authors.join(", "));
+    }
+    for l in &it.links {
+        println!("    {}: {}", l.label, l.url);
+    }
+    let key = analysis.key_sentences(it, 2);
+    if !key.is_empty() {
+        println!("핵심 문장");
+        for s in key {
+            println!("    {s}");
+        }
+    }
+    if let Some(group) = analysis.cluster(i) {
+        println!("같은 소식");
+        for &j in group.iter().filter(|&&j| j != i) {
+            println!("    {}  ({})", items[j].title, items[j].id);
+        }
+    }
+    println!("비슷한 항목");
+    for (j, sim) in analysis
+        .similar(i, 5)
+        .into_iter()
+        .filter(|(_, s)| *s >= SIMILAR_MIN)
+    {
+        println!("    {sim:.2}  {}  ({})", items[j].title, items[j].id);
+    }
+    Ok(())
 }
 
 fn sources(core: &Core) {

@@ -4,6 +4,7 @@ pub mod item;
 pub mod json;
 pub mod sources;
 pub mod store;
+pub mod text;
 pub mod time;
 pub mod url;
 pub mod xml;
