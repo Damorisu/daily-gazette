@@ -21,7 +21,7 @@ jobs:
     name: fmt · clippy · test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Rust 툴체인
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt,clippy
@@ -34,7 +34,7 @@ jobs:
     name: iOS 타깃 빌드
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Rust 툴체인과 iOS 타깃
         run: |
           rustup toolchain install stable --profile minimal
