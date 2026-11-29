@@ -6,6 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 use gazette_core::item::{Item, Kind};
+use gazette_core::rank::{self as ranking, Weights};
 use gazette_core::text::Analysis;
 use gazette_core::{Core, Request, Response, time};
 
@@ -19,12 +20,17 @@ gazette-cli — 논문·IT 뉴스·허깅페이스 소식 모으기
   gazette-cli [--data 폴더] search <질의> [--limit 개수]
   gazette-cli [--data 폴더] dupes
   gazette-cli [--data 폴더] show <항목 id>
+  gazette-cli [--data 폴더] rank [--kind 종류] [--limit 개수] [--keywords a,b] [--weights 관심,인기,신선] [--lambda 값] [--explain]
 
   --data     저장 폴더 (기본: data)
   --force    갱신 간격과 조건부 요청을 무시하고 모두 받는다
   --kind     paper | model | space | news | post
   --source   소스 키 (sources 명령에 나오는 키)
-  --limit    보여 줄 개수 (기본: 30)";
+  --limit    보여 줄 개수 (기본: 30)
+  --keywords 관심 키워드 (기본: config.json의 keywords)
+  --weights  합성 점수 가중치 (기본: 0.5,0.3,0.2)
+  --lambda   MMR λ (기본: 0.7)
+  --explain  점수 구성을 함께 보인다";
 
 const KST: i64 = 9 * time::HOUR;
 const PAUSE: Duration = Duration::from_millis(1000);
@@ -37,6 +43,9 @@ struct Args {
     source: Option<String>,
     limit: usize,
     rest: Vec<String>,
+    keywords: Option<Vec<String>>,
+    weights: Weights,
+    explain: bool,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -48,6 +57,9 @@ fn parse_args() -> Result<Args, String> {
         source: None,
         limit: 30,
         rest: Vec::new(),
+        keywords: None,
+        weights: Weights::default(),
+        explain: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
@@ -60,6 +72,37 @@ fn parse_args() -> Result<Args, String> {
                 args.kind = Some(Kind::parse(&k).ok_or_else(|| format!("모르는 종류: {k}"))?);
             }
             "--source" => args.source = Some(value("--source")?),
+            "--keywords" => {
+                let k = value("--keywords")?;
+                args.keywords = Some(
+                    k.split(',')
+                        .map(|w| w.trim().to_string())
+                        .filter(|w| !w.is_empty())
+                        .collect(),
+                );
+            }
+            "--weights" => {
+                let w = value("--weights")?;
+                let parts: Vec<f64> = w
+                    .split(',')
+                    .map(|x| x.trim().parse::<f64>())
+                    .collect::<Result<_, _>>()
+                    .map_err(|_| format!("가중치가 아님: {w}"))?;
+                let [interest, popularity, freshness] = parts[..] else {
+                    return Err(format!("가중치는 세 개여야 함: {w}"));
+                };
+                args.weights = Weights {
+                    interest,
+                    popularity,
+                    freshness,
+                    ..args.weights
+                };
+            }
+            "--lambda" => {
+                let l = value("--lambda")?;
+                args.weights.lambda = l.parse().map_err(|_| format!("λ가 아님: {l}"))?;
+            }
+            "--explain" => args.explain = true,
             "--limit" => {
                 let n = value("--limit")?;
                 args.limit = n.parse().map_err(|_| format!("개수가 아님: {n}"))?;
@@ -75,7 +118,20 @@ fn parse_args() -> Result<Args, String> {
     if args.command.is_empty() {
         return Err(String::new());
     }
+    validate_weights(args.weights)?;
     Ok(args)
+}
+
+fn validate_weights(w: Weights) -> Result<(), String> {
+    let components = [w.interest, w.popularity, w.freshness];
+    let sum: f64 = components.iter().sum();
+    if components.iter().any(|v| !v.is_finite() || *v < 0.0) || !sum.is_finite() || sum <= 0.0 {
+        return Err("가중치는 유한한 음이 아닌 수이고 합이 양수여야 함".into());
+    }
+    if !w.lambda.is_finite() || !(0.0..=1.0).contains(&w.lambda) {
+        return Err("λ는 0~1의 유한한 수여야 함".into());
+    }
+    Ok(())
 }
 
 fn main() -> ExitCode {
@@ -105,6 +161,10 @@ fn main() -> ExitCode {
             Ok(())
         }
         "show" => show(&core, &args),
+        "rank" => {
+            rank(&core, &args);
+            Ok(())
+        }
         other => Err(format!("모르는 명령: {other}")),
     });
     match result {
@@ -425,9 +485,108 @@ fn sources(core: &Core) {
     }
 }
 
+fn rank(core: &Core, args: &Args) {
+    let items = core.items();
+    let analysis = Analysis::build(items);
+    let keywords = args
+        .keywords
+        .clone()
+        .unwrap_or_else(|| core.config().keywords.clone());
+    let kinds: Option<Vec<Kind>> = args.kind.map(|k| match k {
+        Kind::Model | Kind::Space => vec![Kind::Model, Kind::Space],
+        other => vec![other],
+    });
+    let list = ranking::rank(
+        items,
+        &analysis,
+        &keywords,
+        args.weights,
+        kinds.as_deref(),
+        time::now(),
+        args.limit,
+    );
+    for (pos, r) in list.iter().enumerate() {
+        let it = &items[r.index];
+        let story = if r.story_size > 1 {
+            format!("  같은 소식 {}곳", r.story_size)
+        } else {
+            String::new()
+        };
+        print!("{:>3}. ", pos + 1);
+        print_item(it, &analysis.tags(r.index, TAGS));
+        if args.explain {
+            println!(
+                "    점수 {:.3} = 관심 {:.2} · 인기 {:.2} · 신선 {:.2}{story}",
+                r.score, r.interest, r.popularity, r.freshness
+            );
+        } else if !story.is_empty() {
+            println!("   {story}");
+        }
+    }
+    let label = if keywords.is_empty() {
+        "없음".to_string()
+    } else {
+        keywords.join(", ")
+    };
+    println!("{}개 · 키워드: {label}", list.len());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_invalid_ranking_weights() {
+        for value in [f64::NAN, f64::INFINITY, -0.1] {
+            assert!(
+                validate_weights(Weights {
+                    interest: value,
+                    ..Weights::default()
+                })
+                .is_err()
+            );
+            assert!(
+                validate_weights(Weights {
+                    lambda: value,
+                    ..Weights::default()
+                })
+                .is_err()
+            );
+        }
+        assert!(
+            validate_weights(Weights {
+                lambda: 1.1,
+                ..Weights::default()
+            })
+            .is_err()
+        );
+        assert!(
+            validate_weights(Weights {
+                interest: 0.0,
+                popularity: 0.0,
+                freshness: 0.0,
+                lambda: 0.7
+            })
+            .is_err()
+        );
+        assert!(
+            validate_weights(Weights {
+                interest: f64::MAX,
+                popularity: f64::MAX,
+                ..Weights::default()
+            })
+            .is_err()
+        );
+        for lambda in [0.0, 0.7, 1.0] {
+            assert!(
+                validate_weights(Weights {
+                    lambda,
+                    ..Weights::default()
+                })
+                .is_ok()
+            );
+        }
+    }
 
     #[test]
     fn curl_keeps_url_as_one_positional_argument() {

@@ -270,6 +270,24 @@ mod tests {
     }
 
     #[test]
+    fn legacy_items_merge_last_seen_and_persist_it() {
+        let dir = temp_dir("legacy-last-seen");
+        fs::create_dir_all(&dir).unwrap();
+        let legacy = json::to_string(&item("a", 10).to_json()).replace(",\"last_seen\":10", "");
+        assert!(!legacy.contains("last_seen"));
+        fs::write(dir.join("items.jsonl"), legacy + "\n").unwrap();
+        let mut store = Store::open(&dir).unwrap();
+        assert_eq!(store.get("a").unwrap().last_seen, 10);
+        store.upsert(item("a", 30));
+        store.upsert(item("a", 5));
+        store.save().unwrap();
+        let back = Store::open(&dir).unwrap();
+        assert_eq!(back.get("a").unwrap().first_seen, 5);
+        assert_eq!(back.get("a").unwrap().last_seen, 30);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn prunes_old_items_but_keeps_saved() {
         let dir = temp_dir("prune");
         let mut s = Store::open(&dir).unwrap();

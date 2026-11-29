@@ -48,6 +48,7 @@ pub struct Item {
     pub text: String,
     pub published: i64,
     pub first_seen: i64,
+    pub last_seen: i64,
     pub sources: Vec<String>,
     pub signals: Vec<(String, f64)>,
     pub arxiv_id: Option<String>,
@@ -75,6 +76,7 @@ impl Item {
             text: String::new(),
             published: now,
             first_seen: now,
+            last_seen: now,
             sources: vec![source.to_string()],
             signals: Vec::new(),
             arxiv_id: None,
@@ -149,6 +151,7 @@ impl Item {
         }
         self.published = self.published.min(other.published);
         self.first_seen = self.first_seen.min(other.first_seen);
+        self.last_seen = self.last_seen.max(other.last_seen);
         for c in other.categories {
             if !self.categories.contains(&c) {
                 self.categories.push(c);
@@ -169,6 +172,7 @@ impl Item {
             .put("text", &self.text)
             .put("published", self.published)
             .put("first_seen", self.first_seen)
+            .put("last_seen", self.last_seen)
             .put("sources", self.sources.as_slice())
             .put(
                 "signals",
@@ -194,6 +198,7 @@ impl Item {
     }
 
     pub fn from_json(v: &Value) -> Option<Item> {
+        let first_seen = v.i64_at("first_seen")?;
         let mut signals: Vec<(String, f64)> = match v.get("signals") {
             Some(Value::Obj(m)) => m
                 .iter()
@@ -221,7 +226,8 @@ impl Item {
             authors: v.strings_at("authors"),
             text: v.str_at("text").unwrap_or("").to_string(),
             published: v.i64_at("published")?,
-            first_seen: v.i64_at("first_seen")?,
+            first_seen,
+            last_seen: v.i64_at("last_seen").unwrap_or(first_seen),
             sources: v.strings_at("sources"),
             signals,
             arxiv_id: v.str_at("arxiv_id").map(str::to_string),
