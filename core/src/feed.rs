@@ -167,6 +167,13 @@ pub fn select(ctx: &Context, q: &FeedQuery) -> Vec<(usize, usize)> {
     .collect()
 }
 
+pub fn key_sentence(ctx: &Context, it: &Item) -> Option<String> {
+    match it.kind {
+        Kind::Model | Kind::Space => None,
+        _ => ctx.analysis.key_sentences(it, 1).into_iter().next(),
+    }
+}
+
 pub fn card(ctx: &Context, index: usize, story_size: usize) -> Value {
     let it = &ctx.items[index];
     let sources: Vec<Value> = it
@@ -201,10 +208,7 @@ pub fn card(ctx: &Context, index: usize, story_size: usize) -> Value {
         .put("published", it.published)
         .put("signals", signals)
         .put("tags", tags)
-        .put(
-            "key_sentence",
-            ctx.analysis.key_sentences(it, 1).into_iter().next(),
-        )
+        .put("key_sentence", key_sentence(ctx, it))
         .put("story_size", story_size)
         .put("links", links)
         .put("saved", ctx.saved.contains(&it.id))
@@ -249,6 +253,7 @@ mod tests {
             item("d", Kind::Post, "Agent post", 70),
         ];
         v[0].set_signal("hn.points", 12.0);
+        v[0].text = "Agents shipped today. They plan well. They also use tools.".into();
         v
     }
 
@@ -348,6 +353,26 @@ mod tests {
     }
 
     #[test]
+    fn models_have_no_key_sentence() {
+        let mut model = item("m", Kind::Model, "org/model", 0);
+        model.text = "text-generation, gguf, llama.cpp. Another part. And more.".into();
+        let items = vec![model];
+        let analysis = Analysis::build(&items);
+        let empty = HashSet::new();
+        let names = HashMap::new();
+        let ctx = Context {
+            items: &items,
+            analysis: &analysis,
+            keywords: &[],
+            saved: &empty,
+            hidden: &empty,
+            source_names: &names,
+            now: 0,
+        };
+        assert_eq!(key_sentence(&ctx, &items[0]), None);
+    }
+
+    #[test]
     fn cards_carry_display_fields() {
         with_ctx(&["a"], &[], |ctx| {
             let page = page(
@@ -363,6 +388,7 @@ mod tests {
             assert_eq!(card.str_at("id"), Some("a"));
             assert_eq!(card.bool_at("saved"), Some(true));
             assert_eq!(card.strings_at("sources"), vec!["Hacker News"]);
+            assert!(card.str_at("key_sentence").is_some());
             let signal = &card.array_at("signals").unwrap()[0];
             assert_eq!(
                 (signal.str_at("label"), signal.f64_at("value")),
