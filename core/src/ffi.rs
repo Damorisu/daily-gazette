@@ -109,7 +109,9 @@ pub unsafe extern "C" fn gz_ingest(
         } else {
             unsafe { std::slice::from_raw_parts(body, len) }
         };
-        Ok(core.ingest(&resp, bytes, now).to_json())
+        let report = core.ingest(&resp, bytes, now);
+        core.prune(now)?;
+        Ok(report.to_json())
     })
 }
 
@@ -240,6 +242,29 @@ mod tests {
         assert_eq!(config.strings_at("keywords"), vec!["agent"]);
         unsafe { gz_close(reopened) };
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ingest_prunes_old_items_but_preserves_saved_items() {
+        let dir = temp_dir("retention");
+        let path = cstr(dir.to_str().unwrap());
+        let core = unsafe { gz_open(path.as_ptr()) };
+        let body = include_bytes!("../../tests/fixtures/hn_front.json");
+        let response = cstr(r#"{"request_id":"hn","status":200,"final_url":"","headers":{}}"#);
+        take(unsafe { gz_ingest(core, response.as_ptr(), body.as_ptr(), body.len(), NOW) });
+        let feed = take(unsafe { gz_feed(core, ptr::null(), NOW) });
+        let id = feed.array_at("items").unwrap()[0].str_at("id").unwrap();
+        let event = cstr(&format!(r#"{{"item_id":"{id}","action":"save"}}"#));
+        take(unsafe { gz_event(core, event.as_ptr(), NOW) });
+        let unchanged = cstr(r#"{"request_id":"hn","status":304,"final_url":"","headers":{}}"#);
+        let later = NOW + 100 * crate::time::DAY;
+        take(unsafe { gz_ingest(core, unchanged.as_ptr(), ptr::null(), 0, later) });
+        assert_eq!(unsafe { &*core }.core.items().len(), 1);
+        unsafe { gz_close(core) };
+        let reopened = unsafe { gz_open(path.as_ptr()) };
+        assert_eq!(unsafe { &*reopened }.core.items()[0].id, id);
+        unsafe { gz_close(reopened) };
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

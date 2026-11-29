@@ -53,3 +53,4 @@
 - 빌드: `scripts/build-xcframework.sh`, CI의 macOS 러너에서 XCFramework·앱 빌드와 시뮬레이터 실행(`scripts/simulator-smoke.sh`)까지 한다. 화면은 CI 아티팩트 `simulator-screens`로 남는다.
 - 확인: 테스트 107개 통과, CI에서 시뮬레이터 앱이 항목 230개를 받아 오늘 목록을 그리고(`today.png`) 첫 항목을 Safari 뷰로 열었다(`open.png`). 화면을 보고 모델 카드의 핵심 문장 자리에 태그 목록이 나오던 것을 고쳤다.
 - 이 Mac: Xcode 27.2를 설치했지만 라이선스 동의 전이라 로컬에서는 Xcode 빌드와 시뮬레이터를 쓸 수 없다. rustup 설치는 권한 확인에서 막혀 사용자에게 넘겼다. 그동안 Rust는 Command Line Tools로 빌드했다.
+- 검토(PR #13): iOS의 C ABI 응답 반영 뒤 보존 기간 정리가 빠진 것을 고쳤다. 304·NULL 본문·길이 0에서도 오래된 항목을 지우고 저장한 항목은 재시작 뒤에도 유지하는 회귀 테스트를 더했다. 로컬 fmt·clippy·테스트 108개 통과를 확인했다.
