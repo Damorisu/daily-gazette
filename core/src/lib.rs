@@ -85,6 +85,7 @@ pub struct Core {
     config: Config,
     events: EventLog,
     analysis: Option<Analysis>,
+    learning: Option<rank::learn::Model>,
 }
 
 impl Core {
@@ -110,6 +111,7 @@ impl Core {
             config,
             events,
             analysis: None,
+            learning: None,
         })
     }
 
@@ -123,6 +125,7 @@ impl Core {
     }
 
     pub fn record(&mut self, event: Event) -> Result<bool, String> {
+        self.learning = None;
         self.events
             .record(event)
             .map_err(|e| format!("events.jsonl을 쓸 수 없음: {e}"))
@@ -153,10 +156,15 @@ impl Core {
         let analysis = self
             .analysis
             .get_or_insert_with(|| Analysis::build(self.store.items()));
+        let learning = self.learning.get_or_insert_with(|| {
+            rank::learn::Model::train(self.store.items(), analysis, self.events.events())
+        });
         let ctx = feed::Context {
             items: self.store.items(),
             analysis,
             keywords: &keywords,
+            learning,
+            events: self.events.events(),
             saved: &saved,
             hidden: &hidden,
             source_names: &names,
@@ -209,6 +217,7 @@ impl Core {
     }
 
     pub fn ingest(&mut self, resp: &Response, body: &[u8], now: i64) -> IngestReport {
+        self.learning = None;
         let mut report = IngestReport {
             source: resp.request_id.clone(),
             status: resp.status,
@@ -245,6 +254,7 @@ impl Core {
                             .filter(|it| now.saturating_sub(it.published) <= RETENTION);
                         for it in fresh {
                             self.analysis = None;
+                            self.learning = None;
                             match self.store.upsert(it) {
                                 Upsert::New => report.new += 1,
                                 Upsert::Updated => report.updated += 1,
@@ -273,9 +283,11 @@ impl Core {
     }
 
     pub fn prune(&mut self, now: i64) -> Result<usize, String> {
+        self.learning = None;
         let n = self.store.prune(now, RETENTION, &self.events.saved());
         if n > 0 {
             self.analysis = None;
+            self.learning = None;
         }
         self.store.save().map_err(|e| format!("저장 실패: {e}"))?;
         Ok(n)
