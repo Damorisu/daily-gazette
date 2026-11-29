@@ -244,14 +244,15 @@ pub fn personalized(
                 p == *c || (cands[*c].story.is_some() && cands[*c].story == cands[p].story)
             })
         };
-        let exploration = if exploring && (selected.len() + 1).is_multiple_of(10) {
-            (0..cands.len())
-                .filter(available)
-                .filter(|&c| parts[c].0 < median)
-                .max_by(|&a, &b| parts[a].1.total_cmp(&parts[b].1).then(b.cmp(&a)))
-        } else {
-            None
-        };
+        let exploration =
+            if exploring && selected.len() < 30 && (selected.len() + 1).is_multiple_of(10) {
+                (0..cands.len())
+                    .filter(available)
+                    .filter(|&c| parts[c].0 < median)
+                    .max_by(|&a, &b| parts[a].1.total_cmp(&parts[b].1).then(b.cmp(&a)))
+            } else {
+                None
+            };
         let next = exploration.or_else(|| picked.iter().copied().find(available));
         let Some(next) = next else { break };
         selected.push((next, exploration.is_some()));

@@ -72,6 +72,7 @@ impl Model {
         let mut ordered: Vec<&Event> = events.iter().collect();
         ordered.sort_by_key(|e| e.at);
         let mut impressions = HashSet::new();
+        let mut feature_cache = HashMap::new();
         for e in ordered {
             let Some(&i) = indices.get(e.item_id.as_str()) else {
                 continue;
@@ -87,10 +88,12 @@ impl Model {
             } else {
                 model.explicit += 1;
             }
-            let active = features(&items[i], analysis, i);
-            let p = model.predict_features(&active);
+            let active = feature_cache
+                .entry(i)
+                .or_insert_with(|| features(&items[i], analysis, i));
+            let p = model.predict_features(active);
             let lr = 0.05 / (1.0 + model.updates as f64 / 1000.0);
-            for j in active {
+            for &j in active.iter() {
                 model.weights[j] -= lr * (weight * (p - y) + 1e-6 * model.weights[j]);
             }
             model.updates += 1;

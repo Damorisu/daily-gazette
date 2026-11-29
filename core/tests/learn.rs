@@ -128,8 +128,8 @@ fn less_halves_score_and_three_hides_lower_topic_ranks() {
 
 #[test]
 fn tenth_slot_explores_only_with_interest() {
-    let items: Vec<Item> = (0..30)
-        .map(|i| item(i, if i < 15 { "agent" } else { "crypto" }, 0))
+    let items: Vec<Item> = (0..60)
+        .map(|i| item(i, if i < 30 { "agent" } else { "crypto" }, 0))
         .collect();
     let a = Analysis::build(&items);
     let m = Model::train(&items, &a, &[]);
@@ -140,7 +140,7 @@ fn tenth_slot_explores_only_with_interest() {
             keys,
             Weights::default(),
             1,
-            20,
+            50,
             |_| true,
             &m,
             &[],
@@ -149,6 +149,10 @@ fn tenth_slot_explores_only_with_interest() {
     assert!(run(&[]).iter().all(|r| !r.exploration));
     let list = run(&["agent".into()]);
     assert!(list[9].exploration);
+    assert!(list[19].exploration);
+    assert!(list[29].exploration);
+    assert!(!list[39].exploration);
+    assert!(!list[49].exploration);
     assert!(list[9].interest < 0.5);
     let ids: std::collections::HashSet<_> = list.iter().map(|r| r.index).collect();
     assert_eq!(ids.len(), list.len());
