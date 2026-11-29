@@ -69,7 +69,9 @@ void    gz_close(GzCore *);
 - arXiv RSS는 하루 한 번(미 동부 자정, 한국 시각 오후 1~2시) 갱신되고 주말·공휴일에는 새 글이 없다. 그 사이에는 다시 받지 않는다.
 - arXiv API(`export.arxiv.org/api/query`)는 3초에 한 번, 연결 하나로 제한된다. 과거 논문 검색이 필요할 때만 쓴다.
 - Papers with Code는 2025년 7월에 종료되어 Hugging Face 트렌딩 논문으로 넘어갔으므로 따로 받지 않는다.
-- 실패한 소스는 그 회차만 건너뛴다. 소스마다 최소 갱신 간격을 둔다.
+- 실패한 소스는 그 회차만 건너뛴다. 소스마다 최소 갱신 간격을 둔다(arXiv 6시간, HF 논문 2시간, HF 모델·스페이스 3시간, HN 30분, 그 밖의 피드 1시간).
+- 게시된 지 90일이 넘은 항목은 받아도 저장하지 않는다. Hugging Face 블로그 피드는 글 전체(900여 개)를 주기 때문이다.
+- 피드 항목의 링크가 arXiv 논문이면 논문 항목으로 합친다.
 
 ## 3. 알고리즘
 
@@ -157,10 +159,13 @@ void    gz_close(GzCore *);
 daily-gazette/
 ├── Cargo.toml                 워크스페이스
 ├── core/                      Rust 코어 (staticlib + rlib)
+│   ├── tests/sources.rs       소스별 고정 샘플 통합 테스트
 │   └── src/
-│       ├── lib.rs, ffi.rs     C ABI
-│       ├── json.rs, time.rs   JSON, 날짜
-│       ├── sources/{arxiv,hf,hn,rss}.rs
+│       ├── lib.rs             Core: 받기 계획, 응답 반영, 저장
+│       ├── ffi.rs             C ABI (4단계)
+│       ├── json.rs, xml.rs, html.rs, url.rs, time.rs
+│       ├── item.rs, config.rs, store.rs
+│       ├── sources/{arxiv,feed,hf,hn}.rs
 │       ├── text/{token,stem,html,minhash,tfidf,bm25,textrank}.rs
 │       ├── rank/{interest,logreg,popularity,mmr,trend}.rs
 │       └── store.rs

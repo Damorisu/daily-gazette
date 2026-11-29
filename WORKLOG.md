@@ -10,3 +10,15 @@
 - Cargo 워크스페이스(`core`, `cli`), AGENTS.md, CI(GitHub Actions: fmt·clippy·test, iOS 타깃 빌드), PR·이슈 템플릿, Dependabot.
 - 확인: 로컬 `cargo build`·`cargo test`·`cargo fmt --check`·`cargo clippy -D warnings` 통과.
 - 남은 일: 이 Mac에는 Xcode와 rustup이 없어 iOS 타깃 빌드는 CI의 macOS 러너에서만 확인한다.
+
+## 2026-11-30
+
+### 1단계: 수집 (#1)
+- 코어: JSON·XML·HTML·URL·날짜 처리를 직접 구현했다. 외부 크레이트 없이 RSS 2.0·RSS 1.0·Atom을 읽는다(PLAN.md 7장, `quick-xml` 제외).
+- 소스: arXiv RSS(개정 공고 제외), Hugging Face Daily Papers·트렌딩 모델·스페이스, Hacker News(Algolia), 일반 피드(GeekNews, HF 블로그).
+- 같은 arXiv 논문은 소스가 달라도 한 항목으로 합치고 신호를 모은다. 90일이 지난 글은 저장하지 않는다.
+- 저장: `items.jsonl`, `state.json`, `config.json`(없으면 기본값으로 만든다). ETag·Last-Modified로 조건부 요청을 한다.
+- CLI: `gazette-cli fetch|list|sources`. 받기는 macOS의 `curl`을 부른다.
+- 사용자 요청으로 주석을 모두 없앴고 AGENTS.md에 규칙으로 넣었다.
+- 확인: 단위 테스트 34개, 고정 샘플 통합 테스트 12개 통과, clippy·fmt 통과. 실제 받기에서 7개 소스 중 6개가 항목을 주고(arXiv는 주말이라 0개) 230개를 저장했다.
+- 남은 일: arXiv 샘플은 주말이라 손으로 만들었다(`arxiv_rss_handmade.xml`). 평일에 실제 응답으로 바꾼다.
