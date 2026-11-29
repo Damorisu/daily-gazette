@@ -2,6 +2,7 @@ pub mod config;
 pub mod html;
 pub mod item;
 pub mod json;
+pub mod rank;
 pub mod sources;
 pub mod store;
 pub mod text;

@@ -1,0 +1,225 @@
+pub mod mmr;
+pub mod popularity;
+
+use crate::item::{Item, Kind};
+use crate::text::Analysis;
+use crate::text::token::tokenize;
+use crate::time::{DAY, HOUR};
+use mmr::{Candidate, Limits};
+
+pub const WINDOW: i64 = 3 * DAY;
+pub const TRENDING_WINDOW: i64 = 2 * DAY;
+pub const BLOCK: usize = 10;
+pub const MAX_PER_SOURCE: usize = 5;
+pub const MAX_PER_FAMILY: usize = 4;
+pub const NEUTRAL_INTEREST: f64 = 0.5;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Weights {
+    pub interest: f64,
+    pub popularity: f64,
+    pub freshness: f64,
+    pub lambda: f64,
+}
+
+impl Default for Weights {
+    fn default() -> Self {
+        Weights {
+            interest: 0.5,
+            popularity: 0.3,
+            freshness: 0.2,
+            lambda: 0.7,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ranked {
+    pub index: usize,
+    pub score: f64,
+    pub interest: f64,
+    pub popularity: f64,
+    pub freshness: f64,
+    pub story_size: usize,
+}
+
+pub fn tau(kind: Kind) -> i64 {
+    match kind {
+        Kind::News => 12 * HOUR,
+        Kind::Post => 2 * DAY,
+        Kind::Paper => 3 * DAY,
+        Kind::Model | Kind::Space => 14 * DAY,
+    }
+}
+
+pub fn family(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Paper => "paper",
+        Kind::Model | Kind::Space => "repo",
+        Kind::News => "news",
+        Kind::Post => "post",
+    }
+}
+
+pub fn freshness(it: &Item, now: i64) -> f64 {
+    let age = now.saturating_sub(it.published).max(0) as f64;
+    (-age / tau(it.kind) as f64).exp()
+}
+
+pub fn is_candidate(it: &Item, now: i64) -> bool {
+    match it.kind {
+        Kind::Model | Kind::Space => now.saturating_sub(it.last_seen) <= TRENDING_WINDOW,
+        _ => now.saturating_sub(it.published) <= WINDOW,
+    }
+}
+
+pub fn interest(analysis: &Analysis, keywords: &[String], candidates: &[usize]) -> Vec<f64> {
+    let query = tokenize(&keywords.join(" "));
+    if query.is_empty() {
+        return vec![NEUTRAL_INTEREST; candidates.len()];
+    }
+    let all = analysis.bm25.score_all(&query);
+    let raw: Vec<f64> = candidates.iter().map(|&i| all[i] as f64).collect();
+    let positive: Vec<f64> = raw.iter().copied().filter(|&s| s > 0.0).collect();
+    let pct = popularity::percentiles(&positive);
+    let mut k = 0;
+    raw.iter()
+        .map(|&s| {
+            if s > 0.0 {
+                let p = pct[k];
+                k += 1;
+                0.5 + 0.5 * p
+            } else {
+                0.0
+            }
+        })
+        .collect()
+}
+
+pub fn rank(
+    items: &[Item],
+    analysis: &Analysis,
+    keywords: &[String],
+    weights: Weights,
+    kinds: Option<&[Kind]>,
+    now: i64,
+    limit: usize,
+) -> Vec<Ranked> {
+    let candidates: Vec<usize> = (0..items.len())
+        .filter(|&i| {
+            is_candidate(&items[i], now) && kinds.is_none_or(|ks| ks.contains(&items[i].kind))
+        })
+        .collect();
+    let pop = popularity::scores(items, now);
+    let int = interest(analysis, keywords, &candidates);
+    let parts: Vec<(f64, f64, f64)> = candidates
+        .iter()
+        .zip(&int)
+        .map(|(&i, &n)| (n, pop[i], freshness(&items[i], now)))
+        .collect();
+    let cands: Vec<Candidate> = candidates
+        .iter()
+        .zip(&parts)
+        .map(|(&i, &(n, p, f))| Candidate {
+            index: i,
+            score: weights.interest * n + weights.popularity * p + weights.freshness * f,
+            source: items[i].primary_source().to_string(),
+            family: family(items[i].kind),
+            story: analysis.story_of(i),
+        })
+        .collect();
+    let limits = Limits {
+        lambda: weights.lambda,
+        block: BLOCK,
+        max_per_source: MAX_PER_SOURCE,
+        max_per_family: MAX_PER_FAMILY,
+    };
+    let picked = mmr::select(
+        &cands,
+        |a, b| analysis.similarity(a, b) as f64,
+        limits,
+        limit,
+    );
+    picked
+        .into_iter()
+        .map(|c| {
+            let (n, p, f) = parts[c];
+            Ranked {
+                index: cands[c].index,
+                score: cands[c].score,
+                interest: n,
+                popularity: p,
+                freshness: f,
+                story_size: analysis.cluster(cands[c].index).map_or(1, <[usize]>::len),
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: &str, kind: Kind, title: &str, published: i64) -> Item {
+        let mut it = Item::new(
+            id.into(),
+            kind,
+            title.into(),
+            format!("https://e.com/{id}"),
+            "hn",
+            0,
+        );
+        it.published = published;
+        it
+    }
+
+    #[test]
+    fn freshness_decays_by_kind_and_ignores_future_dates() {
+        let news = item("n", Kind::News, "n", 0);
+        assert!((freshness(&news, 12 * HOUR) - (-1.0f64).exp()).abs() < 1e-12);
+        assert_eq!(freshness(&item("f", Kind::News, "f", 100), 0), 1.0);
+        let mut model = item("m", Kind::Model, "m", -14 * DAY);
+        model.last_seen = 0;
+        assert!((freshness(&model, 0) - (-1.0f64).exp()).abs() < 1e-12);
+        assert!(is_candidate(&model, DAY) && !is_candidate(&model, 3 * DAY));
+        assert!(!is_candidate(&item("o", Kind::Paper, "o", 0), 4 * DAY));
+    }
+
+    #[test]
+    fn keyword_interest_puts_matches_above_misses() {
+        let items = vec![
+            item("a", Kind::News, "Agents that plan", 0),
+            item("b", Kind::News, "Cooking pasta", 0),
+            item("c", Kind::News, "Agent benchmark for agents", 0),
+        ];
+        let a = Analysis::build(&items);
+        let none = interest(&a, &[], &[0, 1, 2]);
+        assert_eq!(none, vec![NEUTRAL_INTEREST; 3]);
+        let got = interest(&a, &["agent".to_string()], &[0, 1, 2]);
+        assert_eq!(got[1], 0.0);
+        assert!(got[0] >= 0.5 && got[2] >= 0.5 && got[2] > got[0]);
+    }
+
+    #[test]
+    fn rank_respects_kind_filter_and_window() {
+        let items = vec![
+            item("a", Kind::News, "fresh news", 0),
+            item("b", Kind::Paper, "fresh paper", 0),
+            item("c", Kind::News, "old news", -10 * DAY),
+        ];
+        let a = Analysis::build(&items);
+        let all = rank(&items, &a, &[], Weights::default(), None, HOUR, 10);
+        assert_eq!(all.len(), 2);
+        let papers = rank(
+            &items,
+            &a,
+            &[],
+            Weights::default(),
+            Some(&[Kind::Paper]),
+            HOUR,
+            10,
+        );
+        assert_eq!(papers.iter().map(|r| r.index).collect::<Vec<_>>(), vec![1]);
+        assert!(all.iter().all(|r| (0.0..=1.0).contains(&r.score)));
+    }
+}
