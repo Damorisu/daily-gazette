@@ -61,15 +61,40 @@ struct Card: Decodable, Identifiable, Hashable {
     let storySize: Int
     let links: [CardLink]
     let saved: Bool
+    let exploration: Bool
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, title, url, sources, published, signals, tags, links, saved
+        case id, kind, title, url, sources, published, signals, tags, links, saved, exploration
         case keySentence = "key_sentence"
         case storySize = "story_size"
     }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        kind = try values.decode(String.self, forKey: .kind)
+        title = try values.decode(String.self, forKey: .title)
+        url = try values.decode(String.self, forKey: .url)
+        sources = try values.decode([String].self, forKey: .sources)
+        published = try values.decode(Int64.self, forKey: .published)
+        signals = try values.decode([Signal].self, forKey: .signals)
+        tags = try values.decode([String].self, forKey: .tags)
+        keySentence = try values.decodeIfPresent(String.self, forKey: .keySentence)
+        storySize = try values.decode(Int.self, forKey: .storySize)
+        links = try values.decode([CardLink].self, forKey: .links)
+        saved = try values.decode(Bool.self, forKey: .saved)
+        exploration = (try? values.decode(Bool.self, forKey: .exploration)) ?? false
+    }
+}
+
+struct Trend: Decodable {
+    let term: String
+    let count: Int
+    let z: Double
 }
 
 struct FeedPage: Decodable {
+    let trending: [Trend]?
     let tab: String
     let count: Int
     let items: [Card]

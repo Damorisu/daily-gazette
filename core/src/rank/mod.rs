@@ -1,3 +1,4 @@
+pub mod learn;
 pub mod mmr;
 pub mod popularity;
 
@@ -6,6 +7,7 @@ use crate::text::Analysis;
 use crate::text::token::tokenize;
 use crate::time::{DAY, HOUR};
 use mmr::{Candidate, Limits};
+use std::collections::{HashMap, HashSet};
 
 pub const WINDOW: i64 = 3 * DAY;
 pub const TRENDING_WINDOW: i64 = 2 * DAY;
@@ -35,6 +37,7 @@ impl Default for Weights {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ranked {
+    pub exploration: bool,
     pub index: usize,
     pub score: f64,
     pub interest: f64,
@@ -119,17 +122,49 @@ pub fn rank_where(
     limit: usize,
     allow: impl Fn(&Item) -> bool,
 ) -> Vec<Ranked> {
+    let model = learn::Model::train(items, analysis, &[]);
+    personalized(
+        items,
+        analysis,
+        keywords,
+        weights,
+        now,
+        limit,
+        allow,
+        &model,
+        &[],
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn personalized(
+    items: &[Item],
+    analysis: &Analysis,
+    keywords: &[String],
+    weights: Weights,
+    now: i64,
+    limit: usize,
+    allow: impl Fn(&Item) -> bool,
+    model: &learn::Model,
+    events: &[crate::events::Event],
+) -> Vec<Ranked> {
     let candidates: Vec<usize> = (0..items.len())
         .filter(|&i| is_candidate(&items[i], now) && allow(&items[i]))
         .collect();
     let pop = popularity::scores(items, now);
-    let int = interest(analysis, keywords, &candidates);
+    let int: Vec<f64> = interest(analysis, keywords, &candidates)
+        .into_iter()
+        .zip(&candidates)
+        .map(|(n, &i)| {
+            (1.0 - model.alpha()) * n + model.alpha() * model.predict(items, analysis, i)
+        })
+        .collect();
     let parts: Vec<(f64, f64, f64)> = candidates
         .iter()
         .zip(&int)
         .map(|(&i, &n)| (n, pop[i], freshness(&items[i], now)))
         .collect();
-    let cands: Vec<Candidate> = candidates
+    let mut cands: Vec<Candidate> = candidates
         .iter()
         .zip(&parts)
         .map(|(&i, &(n, p, f))| Candidate {
@@ -140,6 +175,44 @@ pub fn rank_where(
             story: analysis.story_of(i),
         })
         .collect();
+    let indices: HashMap<&str, usize> = items
+        .iter()
+        .enumerate()
+        .map(|(i, it)| (it.id.as_str(), i))
+        .collect();
+    let mut negatives = HashSet::new();
+    let mut positives = HashSet::new();
+    for event in events
+        .iter()
+        .filter(|e| e.at <= now && now.saturating_sub(e.at) <= DAY)
+    {
+        let Some(&i) = indices.get(event.item_id.as_str()) else {
+            continue;
+        };
+        match event.action {
+            crate::events::Action::Hide | crate::events::Action::Less => {
+                negatives.insert(i);
+            }
+            crate::events::Action::Save | crate::events::Action::More => {
+                positives.insert(i);
+            }
+            _ => {}
+        }
+    }
+    for cand in &mut cands {
+        let negative = negatives
+            .iter()
+            .any(|&i| analysis.similarity(cand.index, i) >= 0.5);
+        let positive = positives
+            .iter()
+            .any(|&i| analysis.similarity(cand.index, i) >= 0.5);
+        if negative {
+            cand.score *= 0.5;
+        }
+        if positive {
+            cand.score = (cand.score + 0.1).min(1.0);
+        }
+    }
     let limits = Limits {
         lambda: weights.lambda,
         block: BLOCK,
@@ -150,13 +223,46 @@ pub fn rank_where(
         &cands,
         |a, b| analysis.similarity(a, b) as f64,
         limits,
-        limit,
+        if model.alpha() > 0.0 || !keywords.is_empty() {
+            limit.saturating_add(limit / 10)
+        } else {
+            limit
+        },
     );
-    picked
+    let mut selected: Vec<(usize, bool)> = Vec::new();
+    let mut median = int.clone();
+    median.sort_by(f64::total_cmp);
+    let median = if median.is_empty() {
+        0.0
+    } else {
+        (median[(median.len() - 1) / 2] + median[median.len() / 2]) / 2.0
+    };
+    let exploring = model.alpha() > 0.0 || !keywords.is_empty();
+    for _ in 0..limit {
+        let available = |c: &usize| {
+            !selected.iter().any(|&(p, _)| {
+                p == *c || (cands[*c].story.is_some() && cands[*c].story == cands[p].story)
+            })
+        };
+        let exploration =
+            if exploring && selected.len() < 30 && (selected.len() + 1).is_multiple_of(10) {
+                (0..cands.len())
+                    .filter(available)
+                    .filter(|&c| parts[c].0 < median)
+                    .max_by(|&a, &b| parts[a].1.total_cmp(&parts[b].1).then(b.cmp(&a)))
+            } else {
+                None
+            };
+        let next = exploration.or_else(|| picked.iter().copied().find(available));
+        let Some(next) = next else { break };
+        selected.push((next, exploration.is_some()));
+    }
+    selected
         .into_iter()
-        .map(|c| {
+        .map(|(c, exploration)| {
             let (n, p, f) = parts[c];
             Ranked {
+                exploration,
                 index: cands[c].index,
                 score: cands[c].score,
                 interest: n,

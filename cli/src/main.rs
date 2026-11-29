@@ -16,6 +16,9 @@ gazette-cli — 논문·IT 뉴스·허깅페이스 소식 모으기
 사용법:
   gazette-cli [--data 폴더] fetch [--force]
   gazette-cli [--data 폴더] list [--kind 종류] [--source 소스] [--limit 개수]
+  gazette-cli [--data 폴더] mark <action> <항목 id>
+  gazette-cli [--data 폴더] trend
+  gazette-cli [--data 폴더] eval
   gazette-cli [--data 폴더] sources
   gazette-cli [--data 폴더] search <질의> [--limit 개수]
   gazette-cli [--data 폴더] dupes
@@ -146,6 +149,47 @@ fn main() -> ExitCode {
         }
     };
     let result = Core::open(&args.data).and_then(|mut core| match args.command.as_str() {
+        "mark" => {
+            if args.rest.len() != 2 {
+                return Err("mark <action> <항목 id>가 필요하다".into());
+            }
+            let action = gazette_core::events::Action::parse(&args.rest[0])
+                .ok_or_else(|| "모르는 행동".to_string())?;
+            core.record(gazette_core::events::Event {
+                item_id: args.rest[1].clone(),
+                action,
+                at: time::now(),
+            })
+            .map(|recorded| println!("기록: {recorded}"))
+        }
+        "trend" => {
+            let analysis = Analysis::build(core.items());
+            for t in gazette_core::text::trend::trending(
+                core.items(),
+                &analysis,
+                time::now(),
+                args.limit,
+            ) {
+                println!("{}\t{}\t{:.3}", t.term, t.count, t.z);
+            }
+            Ok(())
+        }
+        "eval" => {
+            let analysis = Analysis::build(core.items());
+            let days = ranking::learn::evaluate(core.items(), &analysis, core.events().events())?;
+            for d in &days {
+                println!(
+                    "UTC 일 {}\tprecision@10 {:.3}\t인기 {:.3}",
+                    d.day, d.precision, d.baseline
+                );
+            }
+            println!(
+                "평균\tprecision@10 {:.3}\t인기 {:.3}",
+                days.iter().map(|d| d.precision).sum::<f64>() / days.len() as f64,
+                days.iter().map(|d| d.baseline).sum::<f64>() / days.len() as f64
+            );
+            Ok(())
+        }
         "fetch" => fetch(&mut core, args.force),
         "list" => {
             list(&core, &args);
@@ -496,14 +540,18 @@ fn rank(core: &Core, args: &Args) {
         Kind::Model | Kind::Space => vec![Kind::Model, Kind::Space],
         other => vec![other],
     });
-    let list = ranking::rank(
+    let model = ranking::learn::Model::train(items, &analysis, core.events().events());
+    let hidden = core.events().hidden();
+    let list = ranking::personalized(
         items,
         &analysis,
         &keywords,
         args.weights,
-        kinds.as_deref(),
         time::now(),
         args.limit,
+        |it| !hidden.contains(&it.id) && kinds.as_ref().is_none_or(|ks| ks.contains(&it.kind)),
+        &model,
+        core.events().events(),
     );
     for (pos, r) in list.iter().enumerate() {
         let it = &items[r.index];

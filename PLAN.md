@@ -47,7 +47,7 @@ char   *gz_set_config(GzCore *core, const char *config_json);
 ```
 
 - `gz_open`은 실패하면 NULL을 돌려준다. 시각(`now`)은 호출하는 쪽이 넘겨 테스트에서 고정할 수 있게 한다.
-- 피드 질의: `{tab: today|papers|models|news|saved, search?, tag?, limit?}`(limit 1~200, 기본 50). 뉴스 탭에는 블로그 글도 들어간다. 응답: `{tab, count, items: [카드]}`. 카드: `{id, kind, title, url, sources, published, signals: [{label, value}], tags, key_sentence, story_size, links, saved}`.
+- 피드 질의: `{tab: today|papers|models|news|saved, search?, tag?, limit?}`(limit 1~200, 기본 50). 뉴스 탭에는 블로그 글도 들어간다. 응답: `{tab, count, items: [카드], trending?: [{term, count, z}]}`. 오늘 탭에서 검색·태그가 없을 때만 떠오르는 키워드를 최대 8개 넣는다. 카드: `{id, kind, title, url, sources, published, signals: [{label, value}], tags, key_sentence, story_size, links, saved, exploration}`.
 - 이벤트: `{item_id, action: impression|open|save|unsave|hide|unhide|more|less, at?}`. 응답 `{recorded}`. 노출은 항목마다 하루 한 번만 기록한다.
 - 설정: `gz_config`는 `config.json`과 같은 꼴을 돌려주고, `gz_set_config`는 빠진 값을 기본값으로 채워 저장한 뒤 저장된 설정을 돌려준다.
 - 안전 계약은 아래 목록이 전부다. 주석 규칙 때문에 코드에는 `# Safety` 문서를 두지 않고 `ffi.rs`에서만 clippy의 `missing_safety_doc`을 끈다.
@@ -105,7 +105,7 @@ char   *gz_set_config(GzCore *core, const char *config_json);
 
 ### 3.4 관심도
 - 처음(학습 기록이 없을 때): 설정한 키워드와 카테고리를 질의로 보고 항목 텍스트와의 BM25 점수(k1=1.2, b=0.75, 말뭉치는 저장된 항목 전체)를 쓴다. BM25는 0~1 범위가 아니므로 그날 후보들 사이의 백분위로 바꾼다.
-- 학습: 로지스틱 회귀를 온라인 SGD로 학습한다(L2 규제, 학습률은 0.05에서 점점 줄인다).
+- 학습: 저장된 항목의 이벤트를 시간순으로 한 번 재생해 로지스틱 회귀를 만든다. 가중치 파일은 두지 않는다. 분석처럼 메모리에 캐시하고 받기·이벤트 기록·정리 때 버린다. 활성 특징만 `w -= lr·(weight·(p−y) + 1e-6·w)`로 갱신하고 `lr = 0.05 / (1 + t/1000)`이다. t는 갱신 횟수다.
   - 라벨과 표본 가중치:
 
     | 행동 | 라벨 | 가중치 |
@@ -113,12 +113,12 @@ char   *gz_set_config(GzCore *core, const char *config_json);
     | 열기 | 1 | 1 |
     | 저장, "이런 것 더" | 1 | 3 |
     | 숨기기, "이런 것 덜" | 0 | 3 |
-    | 노출됐지만 열지 않음(항목당 하루 한 번) | 0 | 0.2 |
+    | 노출 후 같은 UTC 날짜에 열기·저장·더가 없음(항목당 하루 한 번) | 0 | 0.2 |
 
-  - 특징은 토큰, 소스, 종류, arXiv 카테고리, 저자이고, 해싱 트릭으로 2^18차원에 넣는다. 해시 충돌은 감수한다.
-  - 관심도 = `(1−α)·BM25 백분위 + α·회귀 확률`, `α = min(1, 라벨 수 / 200)`.
-- 즉시 반영: 숨기기·"이런 것 덜"을 누르면, 그 항목과 TF-IDF 유사도가 0.5 이상인 항목은 그날 점수를 깎는다. 학습이 쌓이기 전에도 바로 효과가 보이게 하려는 것이다.
-- 탐색: 관심도 높은 것만 보여 주면 취향이 굳는다. 10번째마다(10·20·30위…) 관심도는 낮아도 인기가 높은 항목을 넣는다.
+  - 특징은 중복을 뺀 이진 `t:<토큰>`, `s:<소스 키>`, `k:<종류>`, `c:<소문자 카테고리>`, `a:<소문자 저자>`, `bias`다. FNV-1a 해시를 2^18로 나눈 인덱스를 쓴다. 예측은 활성 가중치 합의 sigmoid다. 저장 취소·숨김 취소와 저장소에 없는 항목의 이벤트는 건너뛴다.
+  - 관심도 = `(1−α)·BM25 백분위 + α·회귀 확률`, `α = min(1, 명시 라벨 수 / 200)`다. 명시 라벨은 열기·저장·더·숨기기·덜 이벤트 수다.
+- 즉시 반영: now 이전 24시간의 숨기기·덜 항목과 TF-IDF 유사도 0.5 이상이면 합성 점수를 0.5배로 한다. 저장·더 항목과 유사하면 0.1을 더하고 최대 1.0으로 둔다. 각 보정은 한 번씩 적용한다.
+- 탐색: α>0이거나 키워드가 있을 때만 10·20·30위에 넣는다. 아직 고르지 않았고 같은 소식이 실리지 않은 후보 중 관심도가 후보 중앙값 미만이고 인기가 가장 높은 것을 고른다. MMR 결과를 뒤로 밀고 전체 길이는 limit을 지킨다. 카드는 exploration으로 표시한다.
 
 ### 3.5 인기·신선도·합성 점수
 - 인기: 소스마다 척도가 달라서, 최근 7일 같은 소스 항목들 사이의 백분위(0~1)로 바꾼다.
@@ -142,7 +142,7 @@ char   *gz_set_config(GzCore *core, const char *config_json);
   - 문장 사이 TF-IDF 코사인으로 그래프를 만들고 PageRank(d=0.85)를 돌린다. 다른 문장과 이어지지 않은 문장은 기본값 `(1−d)/N`만 받는다.
   - 문장이 3개 미만이면 첫 문장을 쓴다.
 - 태그: 항목마다 TF-IDF 상위 3~5개 단어를 태그로 붙인다. 두 항목 이상에 나온 단어만 쓰고(태그를 눌렀을 때 목록이 하나뿐이면 쓸모가 없다), 제목에 든 단어는 무게를 두 배로 한다. 태그를 누르면 같은 태그의 목록이 나온다.
-- 떠오르는 키워드: 토큰마다 하루에 그 토큰이 들어간 항목 수를 센다.
+- 떠오르는 키워드: Word 토큰마다 게시 시각의 UTC 날짜별로 그 토큰이 든 항목 수를 센다. 중복 토큰과 미래 게시물은 세지 않는다. 오늘은 now 이전 24시간이며, 비교 기준은 그 구간 시작일 전의 온전한 UTC 14일 평균이다.
   - `z = (최근 24시간 수 − 지난 14일 하루 평균) / √(지난 14일 하루 평균 + 1)`로 계산한다(포아송 근사라 분산 0 문제가 없다).
   - 최근 24시간에 3개 이상 나온 토큰 중 z가 큰 순서로 보여 준다.
 
@@ -154,7 +154,6 @@ char   *gz_set_config(GzCore *core, const char *config_json);
 - 앱의 Application Support 폴더에 Rust가 직접 쓴다.
   - `items.jsonl`: 항목
   - `events.jsonl`: 사용자 행동(노출 포함). 저장함은 마지막 save/unsave, 숨김은 마지막 hide/unhide로 정한다. 숨긴 항목은 모든 탭에서 빠지고, 저장한 항목은 90일이 지나도 지우지 않는다.
-  - `model.bin`: 회귀 가중치(2^18 × f32, 1 MiB)
   - `state.json`: 소스별 마지막 갱신 시각
 - 저장하지 않은 항목은 90일이 지나면 지운다. 수천 건 수준이라 시작할 때 모두 메모리에 올린다. SQLite는 쓰지 않는다.
 - 파일은 같은 디렉터리에 고유 이름으로 배타 생성한 임시 파일에 완전히 쓴 뒤 rename해서 파일 하나의 교체를 원자적으로 한다. 여러 파일의 일관성과 전원 손실 때의 내구성까지 보장하지는 않는다.
@@ -181,8 +180,8 @@ daily-gazette/
 │       ├── json.rs, xml.rs, html.rs, url.rs, time.rs
 │       ├── item.rs, config.rs, store.rs
 │       ├── sources/{arxiv,feed,hf,hn}.rs
-│       ├── text/{token,stem,html,minhash,tfidf,bm25,textrank}.rs
-│       ├── rank/{interest,logreg,popularity,mmr,trend}.rs
+│       ├── text/{token,minhash,tfidf,bm25,textrank,trend}.rs
+│       ├── rank/{mod,learn,popularity,mmr}.rs
 │       └── store.rs
 ├── cli/                       Mac용 CLI (curl로 받기)
 ├── .github/                   CI, PR·이슈 템플릿, Dependabot
@@ -226,7 +225,7 @@ daily-gazette/
 ## 9. 테스트
 
 - 단위: 소스 파서(고정 샘플), JSON·날짜, MinHash의 Jaccard 추정 오차, BM25·TF-IDF의 손 계산 값, TextRank, 합성 데이터로 로지스틱 회귀 수렴, MMR.
-- 순위 평가(`gazette-cli eval`, 5단계): 기록을 날짜순으로 나눠 앞부분으로 학습한다. 뒷부분의 날마다 그날 노출된 항목을 다시 순위 매겨 상위 10개 중 실제로 열거나 저장한 비율(precision@10)을 잰다.
+- 순위 평가(`gazette-cli eval`, 5단계): 노출 날짜 앞 70%로 시작하고 뒤 30%의 날짜마다 그날 이전 이벤트로 학습한다. 그날 노출된 저장 항목을 예측 확률과 인기 점수로 각각 정렬한다. 상위 최대 10개 중 당일 열기·저장·더 비율과 날짜별 평균을 출력한다. 노출 날짜가 2일 미만이면 오류를 낸다.
 - C ABI: Rust 테스트에서 C ABI 함수를 직접 불러 열기·받기·목록·해제가 짝이 맞는지 확인한다.
 - iOS: 시뮬레이터 화면을 찍어 확인한다.
 
