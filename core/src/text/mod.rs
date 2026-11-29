@@ -3,6 +3,7 @@ pub mod minhash;
 pub mod textrank;
 pub mod tfidf;
 pub mod token;
+pub mod trend;
 
 use std::collections::HashSet;
 

@@ -16,6 +16,7 @@ struct FeedView: View {
     let tag: String?
     let onTag: (String) -> Void
 
+    @State private var trends: [Trend] = []
     @State private var cards: [Card] = []
     @State private var search = ""
     @State private var reading: ReadTarget?
@@ -28,6 +29,19 @@ struct FeedView: View {
                     Text(message)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                }
+            }
+            if tab == .today && tag == nil && search.isEmpty && !trends.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        ForEach(trends, id: \.term) { trend in
+                            Button(trend.term) {
+                                search = trend.term
+                                Task { await load() }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
                 }
             }
             ForEach(cards) { card in
@@ -98,7 +112,9 @@ struct FeedView: View {
             tag: tag,
             limit: 60
         )
-        cards = await model.feed(query)
+        let page = await model.feed(query)
+        cards = page?.items ?? []
+        trends = page?.trending ?? []
         loaded = true
         if LaunchOptions.openFirst, !LaunchOptions.openedFirst, tab == .today, tag == nil, let first = cards.first {
             LaunchOptions.openedFirst = true

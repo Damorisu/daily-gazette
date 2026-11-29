@@ -61,6 +61,9 @@ struct CardRow: View {
                 if card.storySize > 1 {
                     Label("같은 소식 \(card.storySize)곳", systemImage: "square.stack")
                 }
+                if card.exploration {
+                    Text("탐색")
+                }
                 if card.saved {
                     Image(systemName: "bookmark.fill").foregroundStyle(.blue)
                 }

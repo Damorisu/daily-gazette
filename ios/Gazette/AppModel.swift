@@ -76,13 +76,13 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func feed(_ query: FeedQuery) async -> [Card] {
-        guard let client else { return [] }
+    func feed(_ query: FeedQuery) async -> FeedPage? {
+        guard let client else { return nil }
         do {
-            return try await client.feed(query).items
+            return try await client.feed(query)
         } catch {
             message = error.localizedDescription
-            return []
+            return nil
         }
     }
 

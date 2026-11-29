@@ -95,7 +95,7 @@ fn rss_item(e: &Element, ns: &str) -> Entry {
 fn atom_text(e: &Element) -> String {
     match e.attr("type") {
         Some("html") | Some("xhtml") | Some("text/html") => html::to_text(&e.text()),
-        _ => e.text().trim().to_string(),
+        _ => html::decode(e.text().trim()),
     }
 }
 
@@ -178,6 +178,12 @@ mod tests {
         assert_eq!(es[0].authors, vec!["gn"]);
         assert_eq!(es[0].categories, vec!["tech"]);
         assert_eq!(es[0].published, time::parse_rfc3339("2026-11-29T14:12:15Z"));
+    }
+
+    #[test]
+    fn atom_text_titles_decode_double_escaped_entities() {
+        let body = include_str!("../../../tests/fixtures/atom_title_handmade.xml");
+        assert_eq!(parse(body).unwrap()[0].title, "Editor & Diff");
     }
 
     #[test]

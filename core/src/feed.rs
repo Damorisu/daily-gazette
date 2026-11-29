@@ -108,6 +108,8 @@ impl FeedQuery {
 pub struct Context<'a> {
     pub items: &'a [Item],
     pub analysis: &'a Analysis,
+    pub learning: &'a rank::learn::Model,
+    pub events: &'a [crate::events::Event],
     pub keywords: &'a [String],
     pub saved: &'a HashSet<String>,
     pub hidden: &'a HashSet<String>,
@@ -115,7 +117,7 @@ pub struct Context<'a> {
     pub now: i64,
 }
 
-pub fn select(ctx: &Context, q: &FeedQuery) -> Vec<(usize, usize)> {
+pub fn select(ctx: &Context, q: &FeedQuery) -> Vec<(usize, usize, bool)> {
     let kinds = q.tab.kinds();
     let allowed = |it: &Item| {
         !ctx.hidden.contains(&it.id)
@@ -126,7 +128,7 @@ pub fn select(ctx: &Context, q: &FeedQuery) -> Vec<(usize, usize)> {
     let newest_first = |mut picks: Vec<usize>| {
         picks.sort_by_key(|&i| std::cmp::Reverse(ctx.items[i].published));
         picks.truncate(q.limit);
-        picks.into_iter().map(|i| (i, story(i))).collect()
+        picks.into_iter().map(|i| (i, story(i), false)).collect()
     };
     if let Some(search) = &q.search {
         return ctx
@@ -135,7 +137,7 @@ pub fn select(ctx: &Context, q: &FeedQuery) -> Vec<(usize, usize)> {
             .into_iter()
             .filter(|&(i, _)| allowed(&ctx.items[i]))
             .take(q.limit)
-            .map(|(i, _)| (i, story(i)))
+            .map(|(i, _)| (i, story(i), false))
             .collect();
     }
     if let Some(tag) = &q.tag {
@@ -153,7 +155,7 @@ pub fn select(ctx: &Context, q: &FeedQuery) -> Vec<(usize, usize)> {
                 .collect(),
         );
     }
-    rank::rank_where(
+    rank::personalized(
         ctx.items,
         ctx.analysis,
         ctx.keywords,
@@ -161,9 +163,11 @@ pub fn select(ctx: &Context, q: &FeedQuery) -> Vec<(usize, usize)> {
         ctx.now,
         q.limit,
         allowed,
+        ctx.learning,
+        ctx.events,
     )
     .into_iter()
-    .map(|r| (r.index, r.story_size))
+    .map(|r| (r.index, r.story_size, r.exploration))
     .collect()
 }
 
@@ -174,7 +178,7 @@ pub fn key_sentence(ctx: &Context, it: &Item) -> Option<String> {
     }
 }
 
-pub fn card(ctx: &Context, index: usize, story_size: usize) -> Value {
+pub fn card(ctx: &Context, index: usize, story_size: usize, exploration: bool) -> Value {
     let it = &ctx.items[index];
     let sources: Vec<Value> = it
         .sources
@@ -211,6 +215,7 @@ pub fn card(ctx: &Context, index: usize, story_size: usize) -> Value {
         .put("key_sentence", key_sentence(ctx, it))
         .put("story_size", story_size)
         .put("links", links)
+        .put("exploration", exploration)
         .put("saved", ctx.saved.contains(&it.id))
         .build()
 }
@@ -218,13 +223,26 @@ pub fn card(ctx: &Context, index: usize, story_size: usize) -> Value {
 pub fn page(ctx: &Context, q: &FeedQuery) -> Value {
     let cards: Vec<Value> = select(ctx, q)
         .into_iter()
-        .map(|(i, s)| card(ctx, i, s))
+        .map(|(i, s, e)| card(ctx, i, s, e))
         .collect();
-    Obj::new()
+    let mut page = Obj::new()
         .put("tab", q.tab.as_str())
         .put("count", cards.len())
-        .put("items", cards)
-        .build()
+        .put("items", cards);
+    if q.tab == Tab::Today && q.search.is_none() && q.tag.is_none() {
+        let trends: Vec<Value> = crate::text::trend::trending(ctx.items, ctx.analysis, ctx.now, 8)
+            .into_iter()
+            .map(|t| {
+                Obj::new()
+                    .put("term", t.term)
+                    .put("count", t.count)
+                    .put("z", t.z)
+                    .build()
+            })
+            .collect();
+        page = page.put("trending", trends);
+    }
+    page.build()
 }
 
 #[cfg(test)]
@@ -263,10 +281,13 @@ mod tests {
         let saved: HashSet<String> = saved.iter().map(|s| s.to_string()).collect();
         let hidden: HashSet<String> = hidden.iter().map(|s| s.to_string()).collect();
         let names: HashMap<String, String> = [("hn".to_string(), "Hacker News".to_string())].into();
+        let learning = rank::learn::Model::train(&items, &analysis, &[]);
         let ctx = Context {
             items: &items,
             analysis: &analysis,
             keywords: &[],
+            learning: &learning,
+            events: &[],
             saved: &saved,
             hidden: &hidden,
             source_names: &names,
@@ -278,7 +299,7 @@ mod tests {
     fn ids(ctx: &Context, q: &FeedQuery) -> Vec<String> {
         select(ctx, q)
             .into_iter()
-            .map(|(i, _)| ctx.items[i].id.clone())
+            .map(|(i, _, _)| ctx.items[i].id.clone())
             .collect()
     }
 
@@ -307,6 +328,11 @@ mod tests {
     #[test]
     fn tabs_hidden_and_saved() {
         with_ctx(&["d"], &["c"], |ctx| {
+            assert!(
+                page(ctx, &FeedQuery::default())
+                    .array_at("trending")
+                    .is_some()
+            );
             let today = ids(ctx, &FeedQuery::default());
             assert_eq!(today.len(), 3);
             assert!(!today.contains(&"c".to_string()));
@@ -360,10 +386,13 @@ mod tests {
         let analysis = Analysis::build(&items);
         let empty = HashSet::new();
         let names = HashMap::new();
+        let learning = rank::learn::Model::train(&items, &analysis, &[]);
         let ctx = Context {
             items: &items,
             analysis: &analysis,
             keywords: &[],
+            learning: &learning,
+            events: &[],
             saved: &empty,
             hidden: &empty,
             source_names: &names,
@@ -387,6 +416,8 @@ mod tests {
             let card = &page.array_at("items").unwrap()[0];
             assert_eq!(card.str_at("id"), Some("a"));
             assert_eq!(card.bool_at("saved"), Some(true));
+            assert_eq!(card.bool_at("exploration"), Some(false));
+            assert!(page.array_at("trending").is_none());
             assert_eq!(card.strings_at("sources"), vec!["Hacker News"]);
             assert!(card.str_at("key_sentence").is_some());
             let signal = &card.array_at("signals").unwrap()[0];
