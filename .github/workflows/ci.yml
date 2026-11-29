@@ -40,5 +40,10 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-      - run: cargo build -p gazette-core --release --target aarch64-apple-ios
-      - run: cargo build -p gazette-core --release --target aarch64-apple-ios-sim
+      - name: XCFramework
+        run: CARGO=cargo scripts/build-xcframework.sh
+      - name: 앱 빌드(시뮬레이터)
+        run: >
+          xcodebuild -project ios/Gazette.xcodeproj -target Gazette
+          -sdk iphonesimulator -configuration Debug
+          ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
