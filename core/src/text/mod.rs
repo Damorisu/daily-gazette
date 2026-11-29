@@ -84,6 +84,10 @@ impl Analysis {
         self.bm25.search(&tokenize(query), limit)
     }
 
+    pub fn story_of(&self, idx: usize) -> Option<usize> {
+        self.cluster_of[idx]
+    }
+
     pub fn cluster(&self, idx: usize) -> Option<&[usize]> {
         self.cluster_of[idx].map(|c| self.clusters[c].as_slice())
     }
