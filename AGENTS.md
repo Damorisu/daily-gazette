@@ -18,6 +18,9 @@
 - iOS: `scripts/build-xcframework.sh`(rustup의 cargo와 iOS 두 타깃 필요), `xcodebuild -project ios/Gazette.xcodeproj -target Gazette -sdk iphonesimulator -configuration Debug ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build`, `scripts/simulator-smoke.sh`(시뮬레이터 실행·화면 저장). Xcode 라이선스에 동의하기 전에는 Rust만 `DEVELOPER_DIR=/Library/Developer/CommandLineTools cargo ...`로 빌드한다.
 - 오늘 순위: `gazette-cli --data data rank --explain` (탭: `--kind paper|model|news|post`, 조정: `--keywords`, `--weights 0.5,0.3,0.2`, `--lambda 0.7`)
 
+- 행동 기록: `gazette-cli --data data mark <action> <항목 id>`
+- 떠오르는 키워드·평가: `gazette-cli --data data trend`, `gazette-cli --data data eval`
+
 ## 코드 규칙
 
 - 외부 크레이트 없이 직접 만든다. 새 의존성은 직접 만들기 어려운 이유를 PR 본문의 "의존성" 칸에 적을 때만 넣는다.
