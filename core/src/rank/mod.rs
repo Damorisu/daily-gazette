@@ -7,6 +7,7 @@ use crate::text::Analysis;
 use crate::text::token::tokenize;
 use crate::time::{DAY, HOUR};
 use mmr::{Candidate, Limits};
+use std::collections::{HashMap, HashSet};
 
 pub const WINDOW: i64 = 3 * DAY;
 pub const TRENDING_WINDOW: i64 = 2 * DAY;
@@ -174,28 +175,37 @@ pub fn personalized(
             story: analysis.story_of(i),
         })
         .collect();
-    for cand in &mut cands {
-        let mut negative = false;
-        let mut positive = false;
-        for event in events
-            .iter()
-            .filter(|e| e.at <= now && now.saturating_sub(e.at) <= DAY)
-        {
-            let Some(i) = items.iter().position(|it| it.id == event.item_id) else {
-                continue;
-            };
-            if analysis.similarity(cand.index, i) < 0.5 {
-                continue;
+    let indices: HashMap<&str, usize> = items
+        .iter()
+        .enumerate()
+        .map(|(i, it)| (it.id.as_str(), i))
+        .collect();
+    let mut negatives = HashSet::new();
+    let mut positives = HashSet::new();
+    for event in events
+        .iter()
+        .filter(|e| e.at <= now && now.saturating_sub(e.at) <= DAY)
+    {
+        let Some(&i) = indices.get(event.item_id.as_str()) else {
+            continue;
+        };
+        match event.action {
+            crate::events::Action::Hide | crate::events::Action::Less => {
+                negatives.insert(i);
             }
-            negative |= matches!(
-                event.action,
-                crate::events::Action::Hide | crate::events::Action::Less
-            );
-            positive |= matches!(
-                event.action,
-                crate::events::Action::Save | crate::events::Action::More
-            );
+            crate::events::Action::Save | crate::events::Action::More => {
+                positives.insert(i);
+            }
+            _ => {}
         }
+    }
+    for cand in &mut cands {
+        let negative = negatives
+            .iter()
+            .any(|&i| analysis.similarity(cand.index, i) >= 0.5);
+        let positive = positives
+            .iter()
+            .any(|&i| analysis.similarity(cand.index, i) >= 0.5);
         if negative {
             cand.score *= 0.5;
         }

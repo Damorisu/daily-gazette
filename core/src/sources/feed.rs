@@ -182,8 +182,7 @@ mod tests {
 
     #[test]
     fn atom_text_titles_decode_double_escaped_entities() {
-        let body = r#"<feed xmlns="http://www.w3.org/2005/Atom"><entry>
-            <title><![CDATA[Editor &amp; Diff]]></title><link href="https://e.com/2"/><id>2</id></entry></feed>"#;
+        let body = include_str!("../../../tests/fixtures/atom_title_handmade.xml");
         assert_eq!(parse(body).unwrap()[0].title, "Editor & Diff");
     }
 
