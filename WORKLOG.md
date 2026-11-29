@@ -20,5 +20,6 @@
 - 저장: `items.jsonl`, `state.json`, `config.json`(없으면 기본값으로 만든다). ETag·Last-Modified로 조건부 요청을 한다.
 - CLI: `gazette-cli fetch|list|sources`. 받기는 macOS의 `curl`을 부른다.
 - 사용자 요청으로 주석을 모두 없앴고 AGENTS.md에 규칙으로 넣었다.
-- 확인: 단위 테스트 34개, 고정 샘플 통합 테스트 12개 통과, clippy·fmt 통과. 실제 받기에서 7개 소스 중 6개가 항목을 주고(arXiv는 주말이라 0개) 230개를 저장했다.
+- 검토(#9): 날짜의 UTF-8 경계 panic, XML 중첩 제한, JSON 무한대 숫자, IPv6 포트 분리, 같은 주 소스의 메타데이터 갱신, 시각 차이 오버플로를 고쳤다. 저장 임시 파일을 배타 생성하고 curl의 옵션 주입·설정 파일·프로토콜·임시 경로를 제한했다. PLAN.md의 C 주석과 Cargo.lock의 생성 주석을 지웠다.
+- 확인: 단위 테스트 41개, 고정 샘플 통합 테스트 14개 통과, clippy·fmt 통과. 실제 받기에서 7개 소스 중 6개가 항목을 주고(arXiv는 주말이라 0개) 230개를 저장했다.
 - 남은 일: arXiv 샘플은 주말이라 손으로 만들었다(`arxiv_rss_handmade.xml`). 평일에 실제 응답으로 바꾼다.

@@ -304,3 +304,49 @@ fn every_fixture_is_well_formed_enough() {
         assert!(xml::parse(&fixture(name)).is_ok(), "{name}");
     }
 }
+
+#[test]
+fn feed_recovers_mismatched_tags_and_invalid_utf8_date_fields() {
+    let body = fixture("arxiv_rss_handmade.xml");
+    let body = body
+        .replace("</title>", "</b></title>")
+        .replace("Thu, 26 Nov 2026 00:00:00 -0500", "202é-11-29");
+    let items = arxiv_source().parse(&body, NOW).unwrap();
+    assert_eq!(items.len(), 2);
+    assert!(items.iter().all(|it| !it.title.is_empty()));
+    assert!(items.iter().all(|it| it.published == NOW));
+}
+
+#[test]
+fn extreme_publication_time_is_skipped_without_overflow() {
+    let dir = temp_dir("extreme-date");
+    let mut core = Core::open(&dir).unwrap();
+    let mut body = gazette_core::json::parse(&fixture("hn_front.json")).unwrap();
+    if let gazette_core::json::Value::Obj(fields) = &mut body {
+        let (_, gazette_core::json::Value::Arr(hits)) =
+            fields.iter_mut().find(|(k, _)| k == "hits").unwrap()
+        else {
+            panic!("hits");
+        };
+        for hit in hits {
+            if let gazette_core::json::Value::Obj(fields) = hit {
+                fields
+                    .iter_mut()
+                    .find(|(k, _)| k == "created_at_i")
+                    .unwrap()
+                    .1 = gazette_core::json::Value::Num(-1e30);
+            }
+        }
+    }
+    let resp = Response {
+        request_id: "hn".into(),
+        status: 200,
+        final_url: String::new(),
+        headers: vec![],
+    };
+    let report = core.ingest(&resp, gazette_core::json::to_string(&body).as_bytes(), NOW);
+    assert_eq!(report.error, None);
+    assert!(report.parsed > 0);
+    assert!(core.items().is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+}

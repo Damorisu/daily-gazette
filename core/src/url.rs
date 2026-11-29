@@ -25,9 +25,20 @@ fn split(url: &str) -> Option<Parts<'_>> {
     let authority = &rest[..auth_end];
     let after = &rest[auth_end..];
     let hostport = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-    let (host, port) = match hostport.rsplit_once(':') {
-        Some((h, p)) if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => (h, Some(p)),
-        _ => (hostport, None),
+    let (host, port) = if hostport.starts_with('[') {
+        let end = hostport.find(']')? + 1;
+        let suffix = &hostport[end..];
+        let port = if suffix.is_empty() {
+            None
+        } else {
+            Some(suffix.strip_prefix(':')?)
+        };
+        (&hostport[..end], port)
+    } else {
+        match hostport.rsplit_once(':') {
+            Some((h, p)) if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => (h, Some(p)),
+            _ => (hostport, None),
+        }
     };
     if host.is_empty() {
         return None;
@@ -110,6 +121,13 @@ mod tests {
             "https://example.com:8443/a"
         );
         assert_eq!(normalize("not a url"), "not a url");
+    }
+
+    #[test]
+    fn preserves_ipv6_authorities() {
+        assert_eq!(normalize("http://[::80]/a"), "http://[::80]/a");
+        assert_eq!(normalize("http://[::1]:80/a"), "http://[::1]/a");
+        assert_eq!(host("https://[::1]:8443/"), Some("[::1]".into()));
     }
 
     #[test]

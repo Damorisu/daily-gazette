@@ -108,8 +108,7 @@ fn fetch(core: &mut Core, force: bool) -> Result<(), String> {
         println!("받을 소스가 없다(모두 갱신 간격 안이다). --force로 강제할 수 있다.");
         return Ok(());
     }
-    let tmp = std::env::temp_dir().join(format!("gazette-cli-{}", std::process::id()));
-    fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+    let tmp = create_temp_dir().map_err(|e| e.to_string())?;
     let mut failed = 0;
     for (i, req) in plan.iter().enumerate() {
         if i > 0 {
@@ -142,6 +141,51 @@ fn fetch(core: &mut Core, force: bool) -> Result<(), String> {
     }
 }
 
+fn create_temp_dir() -> std::io::Result<PathBuf> {
+    use std::os::unix::fs::DirBuilderExt;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    loop {
+        let path = std::env::temp_dir().join(format!(
+            "gazette-cli-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        match fs::DirBuilder::new().mode(0o700).create(&path) {
+            Ok(()) => return Ok(path),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+fn curl_command(req: &Request, head: &Path, body: &Path) -> Command {
+    let mut cmd = Command::new("curl");
+    cmd.args([
+        "-q",
+        "-sS",
+        "-L",
+        "--compressed",
+        "--globoff",
+        "--proto",
+        "=http,https",
+        "--proto-redir",
+        "=http,https",
+        "--max-time",
+    ])
+    .arg(format!("{}", req.timeout_ms.div_ceil(1000)))
+    .arg("-D")
+    .arg(head)
+    .arg("-o")
+    .arg(body)
+    .args(["-w", "%{http_code}\n%{url_effective}"]);
+    for (k, v) in &req.headers {
+        cmd.arg("-H").arg(format!("{k}: {v}"));
+    }
+    cmd.arg("--").arg(&req.url);
+    cmd
+}
+
 fn curl(req: &Request, tmp: &Path) -> (Response, Vec<u8>) {
     let safe: String = req
         .id
@@ -150,18 +194,7 @@ fn curl(req: &Request, tmp: &Path) -> (Response, Vec<u8>) {
         .collect();
     let head = tmp.join(format!("{safe}.head"));
     let body = tmp.join(format!("{safe}.body"));
-    let mut cmd = Command::new("curl");
-    cmd.args(["-sS", "-L", "--compressed", "--max-time"])
-        .arg(format!("{}", req.timeout_ms.div_ceil(1000)))
-        .arg("-D")
-        .arg(&head)
-        .arg("-o")
-        .arg(&body)
-        .args(["-w", "%{http_code}\n%{url_effective}"]);
-    for (k, v) in &req.headers {
-        cmd.arg("-H").arg(format!("{k}: {v}"));
-    }
-    cmd.arg(&req.url);
+    let mut cmd = curl_command(req, &head, &body);
     let failed = Response {
         request_id: req.id.clone(),
         status: 0,
@@ -281,5 +314,42 @@ fn sources(core: &Core) {
             "{:<28} {:<20} 항목 {:>3} · {last}{error}",
             s.key, s.name, st.last_count
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn curl_keeps_url_as_one_positional_argument() {
+        let req = Request {
+            id: "test".into(),
+            url: "--output=/tmp/unwanted".into(),
+            headers: vec![],
+            timeout_ms: 1000,
+        };
+        let cmd = curl_command(&req, Path::new("head"), Path::new("body"));
+        let args: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(args[0], "-q");
+        assert_eq!(&args[args.len() - 2..], ["--", req.url.as_str()]);
+        assert!(
+            args.windows(2)
+                .any(|a| a == ["--proto-redir", "=http,https"])
+        );
+    }
+
+    #[test]
+    fn temporary_directories_are_private_and_unique() {
+        use std::os::unix::fs::PermissionsExt;
+        let first = create_temp_dir().unwrap();
+        let second = create_temp_dir().unwrap();
+        assert_ne!(first, second);
+        assert_eq!(
+            fs::metadata(&first).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        fs::remove_dir(first).unwrap();
+        fs::remove_dir(second).unwrap();
     }
 }

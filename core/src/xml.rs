@@ -256,6 +256,9 @@ impl<'a> Parser<'a> {
                     }
                 }
             } else {
+                if stack.len() >= 128 {
+                    return Err(self.err("중첩이 너무 깊음"));
+                }
                 self.i += 1;
                 let (mut el, self_closing) = self.start_tag()?;
                 let before = bindings.len();
@@ -476,6 +479,11 @@ mod tests {
         assert!(parse("<?xml version='1.0' encoding='EUC-KR'?><a/>").is_err());
         assert!(parse("just text").is_err());
         assert!(parse("").is_err());
+    }
+
+    #[test]
+    fn rejects_deep_nesting() {
+        assert!(parse(&("<a>".repeat(129) + &"</a>".repeat(129))).is_err());
     }
 
     #[test]

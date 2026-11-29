@@ -104,7 +104,9 @@ impl Core {
             .into_iter()
             .filter_map(|s| {
                 let st = self.store.state(&s.key);
-                let due = force || st.last_fetch == 0 || now - st.last_fetch >= s.min_interval;
+                let due = force
+                    || st.last_fetch == 0
+                    || now.saturating_sub(st.last_fetch) >= s.min_interval;
                 due.then(|| {
                     let mut headers = vec![("User-Agent".to_string(), USER_AGENT.to_string())];
                     if let Some(etag) = st.etag.filter(|_| !force) {
@@ -158,7 +160,7 @@ impl Core {
                         report.parsed = items.len();
                         let fresh = items
                             .into_iter()
-                            .filter(|it| now - it.published <= RETENTION);
+                            .filter(|it| now.saturating_sub(it.published) <= RETENTION);
                         for it in fresh {
                             match self.store.upsert(it) {
                                 Upsert::New => report.new += 1,

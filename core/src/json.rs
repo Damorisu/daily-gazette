@@ -430,8 +430,10 @@ impl Parser<'_> {
         }
         let text = std::str::from_utf8(&self.b[start..self.i]).map_err(|_| self.err("숫자"))?;
         text.parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite())
             .map(Value::Num)
-            .map_err(|_| self.err("숫자를 읽을 수 없음"))
+            .ok_or_else(|| self.err("숫자를 읽을 수 없음"))
     }
 }
 
@@ -537,6 +539,7 @@ mod tests {
             "[1,]",
             "{\"a\" 1}",
             "01",
+            "1e999",
             "1.",
             "\"a",
             "tru",

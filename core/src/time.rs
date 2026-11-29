@@ -73,9 +73,9 @@ pub fn parse_rfc3339(s: &str) -> Option<i64> {
     if b[4] != b'-' || b[7] != b'-' {
         return None;
     }
-    let y = num(&date[0..4])? as i64;
-    let mo = num(&date[5..7])?;
-    let d = num(&date[8..10])?;
+    let y = num(date.get(0..4)?)? as i64;
+    let mo = num(date.get(5..7)?)?;
+    let d = num(date.get(8..10)?)?;
     if rest.is_empty() {
         return to_unix(y, mo, d, 0, 0, 0, 0);
     }
@@ -83,11 +83,11 @@ pub fn parse_rfc3339(s: &str) -> Option<i64> {
     if rest.len() < 5 || !rest.is_char_boundary(5) {
         return None;
     }
-    let h = num(&rest[0..2])?;
+    let h = num(rest.get(0..2)?)?;
     if rest.as_bytes()[2] != b':' {
         return None;
     }
-    let mi = num(&rest[3..5])?;
+    let mi = num(rest.get(3..5)?)?;
     let mut rest = &rest[5..];
     let mut sec = 0;
     if let Some(r) = rest.strip_prefix(':') {
@@ -122,8 +122,8 @@ fn parse_numeric_zone(z: &str) -> Option<i64> {
     if digits.len() != 4 {
         return None;
     }
-    let h = num(&digits[0..2])? as i64;
-    let m = num(&digits[2..4])? as i64;
+    let h = num(digits.get(0..2)?)? as i64;
+    let m = num(digits.get(2..4)?)? as i64;
     if h > 23 || m > 59 {
         return None;
     }
@@ -245,6 +245,19 @@ mod tests {
             Some(base - 2 * DAY - 5 * HOUR)
         );
         assert_eq!(parse_rfc2822("Sun, 29 Foo 2026 05:00:00 +0000"), None);
+    }
+
+    #[test]
+    fn rejects_multibyte_numeric_fields() {
+        for bad in [
+            "202é-11-29",
+            "2026-11-29T0é:00Z",
+            "2026-11-29T00:00+0가",
+            "2026-11-29T00:00+가0",
+        ] {
+            assert_eq!(parse_rfc3339(bad), None, "{bad}");
+        }
+        assert_eq!(parse_rfc2822("29 Nov 2026 00:00 +0가"), Some(1_795_910_400));
     }
 
     #[test]

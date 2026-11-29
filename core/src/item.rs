@@ -110,7 +110,8 @@ impl Item {
     pub fn merge(&mut self, other: Item) {
         debug_assert_eq!(self.id, other.id);
         let other_first = other.primary_source().to_string();
-        let take_meta = source_rank(&other_first) < source_rank(self.primary_source());
+        let take_meta = other_first == self.primary_source()
+            || source_rank(&other_first) < source_rank(self.primary_source());
         if take_meta {
             self.title = other.title;
             self.url = other.url;
@@ -259,6 +260,18 @@ mod tests {
         let text = json::to_string(&it.to_json());
         let back = Item::from_json(&json::parse(&text).unwrap()).unwrap();
         assert_eq!(back, it);
+    }
+
+    #[test]
+    fn refreshes_metadata_from_primary_source() {
+        let mut old = sample("arxiv", "Old title");
+        old.text = "Long outdated abstract".into();
+        let mut updated = sample("arxiv", "Corrected title");
+        updated.text = "New abstract".into();
+        old.merge(updated);
+        assert_eq!(old.title, "Corrected title");
+        assert_eq!(old.text, "New abstract");
+        assert_eq!(old.sources, ["arxiv"]);
     }
 
     #[test]
