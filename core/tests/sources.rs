@@ -27,25 +27,53 @@ fn arxiv_source() -> Source {
 #[test]
 fn arxiv_rss_skips_replacements() {
     let items = arxiv_source()
-        .parse(&fixture("arxiv_rss_handmade.xml"), NOW)
+        .parse(&fixture("arxiv_rss.xml"), NOW)
         .unwrap();
-    assert_eq!(items.len(), 2);
+    assert_eq!(items.len(), 6);
     let first = &items[0];
-    assert_eq!(first.id, "arxiv:2611.33885");
+    assert_eq!(first.id, "arxiv:2611.34956");
     assert_eq!(first.kind, Kind::Paper);
-    assert_eq!(first.url, "https://arxiv.org/abs/2611.33885");
-    assert_eq!(first.authors, vec!["Yankuan Chi", "Xin Lin", "Baihan Yang"]);
-    assert!(first.text.starts_with("3D layout-controlled image editing"));
-    assert_eq!(first.categories, vec!["cs.CV", "cs.CL"]);
+    assert_eq!(first.url, "https://arxiv.org/abs/2611.34956");
+    assert_eq!(
+        first.title,
+        "Explanations from ChatGPT: Targeted Task Improvements but No Generalized Gains in Metacognitive Abilities for Intermediate Language Learners"
+    );
+    assert_eq!(first.authors, vec!["Mohammad Mousazadeh"]);
+    assert!(
+        first
+            .text
+            .starts_with("Metacognition is crucial for self-directed second language acquisition")
+    );
+    assert_eq!(first.categories, vec!["cs.CL"]);
     assert_eq!(
         first.published,
-        time::parse_rfc3339("2026-11-26T05:00:00Z").unwrap()
+        time::parse_rfc3339("2026-11-30T05:00:00Z").unwrap()
     );
-    assert_eq!(items[1].id, "arxiv:2611.29999");
+    assert!(
+        items
+            .iter()
+            .all(|it| !it.text.contains("Announce Type:") && !it.text.starts_with("Abstract:"))
+    );
     assert_eq!(
-        items[1].text,
-        "Retrieval-augmented generation (RAG) combines retrieval with generation. We survey recent methods."
+        items[1].authors,
+        vec![
+            "Daniel T. Speckhard",
+            "Lucas Pinede",
+            "Sagar Pal",
+            "Ali Ramlaoui",
+            "Hannah Bull",
+            "Cory Hargus",
+            "Victor Schmidt",
+            "Alexandre Duval"
+        ]
     );
+    assert_eq!(
+        items[1].categories,
+        vec!["cs.CL", "cond-mat.mtrl-sci", "cs.CE", "cs.LG", "cs.MA"]
+    );
+    assert_eq!(items[4].id, "arxiv:2611.34951");
+    assert_eq!(items[5].id, "arxiv:2611.35056");
+    assert!(items[4].text.contains("Probe -> Ingest -> Render -> Act"));
 }
 
 #[test]
@@ -178,12 +206,11 @@ fn same_paper_from_arxiv_and_hf_becomes_one_item() {
     {
         store.upsert(it);
     }
-    for it in arxiv_source()
-        .parse(&fixture("arxiv_rss_handmade.xml"), NOW + 60)
-        .unwrap()
-    {
-        store.upsert(it);
-    }
+    let mut echo = store.get("arxiv:2611.33885").unwrap().clone();
+    echo.sources = vec!["arxiv".into()];
+    echo.categories = vec!["cs.CV".into(), "cs.CL".into()];
+    echo.first_seen = NOW + 60;
+    store.upsert(echo);
     let merged = store.get("arxiv:2611.33885").unwrap();
     assert_eq!(merged.sources, vec!["arxiv", "hf-papers"]);
     assert_eq!(merged.signal("hf.upvotes"), Some(4.0));
@@ -296,7 +323,7 @@ fn items_older_than_retention_are_not_stored() {
 #[test]
 fn every_fixture_is_well_formed_enough() {
     for name in [
-        "arxiv_rss_handmade.xml",
+        "arxiv_rss.xml",
         "arxiv_rss_empty.xml",
         "geeknews.xml",
         "hf_blog.xml",
@@ -307,12 +334,12 @@ fn every_fixture_is_well_formed_enough() {
 
 #[test]
 fn feed_recovers_mismatched_tags_and_invalid_utf8_date_fields() {
-    let body = fixture("arxiv_rss_handmade.xml");
+    let body = fixture("arxiv_rss.xml");
     let body = body
         .replace("</title>", "</b></title>")
-        .replace("Thu, 26 Nov 2026 00:00:00 -0500", "202é-11-29");
+        .replace("Mon, 30 Nov 2026 00:00:00 -0500", "202é-11-29");
     let items = arxiv_source().parse(&body, NOW).unwrap();
-    assert_eq!(items.len(), 2);
+    assert_eq!(items.len(), 6);
     assert!(items.iter().all(|it| !it.title.is_empty()));
     assert!(items.iter().all(|it| it.published == NOW));
 }

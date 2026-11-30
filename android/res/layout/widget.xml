@@ -1,0 +1,5 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="#163D39" android:padding="12dp">
+<TextView android:id="@+id/heading" android:layout_width="match_parent" android:layout_height="48dp" android:text="Daily Gazette" android:textColor="#FFFFFF" android:textSize="20sp" android:gravity="center_vertical" />
+<ListView android:id="@+id/items" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+<TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="앱을 열어 소식을 받아 주세요" android:textColor="#FFFFFF" />
+</LinearLayout>

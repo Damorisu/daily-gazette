@@ -4,9 +4,9 @@
 
 ## 프로젝트
 
-- 논문·IT 뉴스·허깅페이스 소식을 모아 보는 Android 앱(APK). Rust 코어 + Java 프레임워크 API.
+- 논문·IT 뉴스·허깅페이스 소식을 모아 보는 Android 앱(APK). Rust 코어 + Slint 화면·ureq 받기 + Java 프레임워크 연결.
 - 계획과 설계: `PLAN.md`. 설계를 바꾸면 같은 PR에서 PLAN.md도 고친다.
-- 구조: `core/`(Rust 코어 라이브러리), `cli/`(Mac용 CLI), `android/`(Java 앱, AndroidX·Gradle 없음), `tests/fixtures/`(소스 응답 샘플).
+- 구조: `core/`(Rust 코어 라이브러리), `cli/`(Mac용 CLI), `app/`(Slint 앱·받기·JNI), `android/`(Java 백업·위젯·작업 연결, AndroidX·Gradle 없음), `tests/fixtures/`(소스 응답 샘플).
 
 ## 명령
 
@@ -15,7 +15,8 @@
 - 저장된 항목 보기: `cargo run -p gazette-cli -- --data data list --kind paper`
 - 소스별 상태: `cargo run -p gazette-cli -- --data data sources`
 - 검색·같은 소식·항목 자세히: `gazette-cli --data data search <질의>`, `dupes`, `show <항목 id>`
-- JNI 호스트 검사: `scripts/jni-host-test.sh`
+- 앱 검사: `cargo test -p gazette-app`, 데스크톱 미리보기: `cargo run -p gazette-app -- --data data`, 3초 실행: `cargo run -p gazette-app -- --data data --smoke`
+- Linux 기본 멤버는 `core`, `cli`다. GUI 시스템 라이브러리가 있는 Mac에서 앱을 포함한 워크스페이스 전체 검사를 한다.
 - 오늘 순위: `gazette-cli --data data rank --explain` (탭: `--kind paper|model|news|post`, 조정: `--keywords`, `--weights 0.5,0.3,0.2`, `--lambda 0.7`)
 
 - 행동 기록: `gazette-cli --data data mark <action> <항목 id>`
@@ -23,8 +24,8 @@
 
 ## 코드 규칙
 
-- 외부 크레이트 없이 직접 만든다. 새 의존성은 직접 만들기 어려운 이유를 PR 본문의 "의존성" 칸에 적을 때만 넣는다.
-- `unsafe`는 JNI 경계(`core/src/jni.rs`)에만 둔다. 디스패치 로직은 안전한 `core/src/api.rs`에 둔다.
+- `core`는 외부 크레이트 없이 직접 만든다. 앱은 Slint 1.19.x(글꼴·입력·IME·액티비티)와 ureq 3(rustls·ring·webpki-roots TLS)만 직접 의존한다. Slint Royalty-free 2.0 조건에 따라 설정에 `AboutSlint`를 둔다. 새 의존성은 직접 만들기 어려운 이유를 PR 본문의 "의존성" 칸에 적을 때만 넣는다.
+- `unsafe`는 JNI 경계(`app/src/android.rs`)에만 둔다. 디스패치 로직은 안전한 `core/src/api.rs`에 둔다.
 - 네트워크 코드는 코어에 넣지 않는다. 코어는 받은 바이트를 해석만 한다.
 - 주석을 쓰지 않는다(`//`, `///`, `//!`, 설정·템플릿 파일의 주석 포함). 의도는 이름, 타입, 테스트로 드러낸다. 설명이 필요한 설계는 PLAN.md에 쓴다. 도구가 만드는 파일(`Cargo.lock`의 머리말, `project.pbxproj`의 첫 줄 `// !$*UTF8*$!`과 Xcode가 덧붙이는 표시)은 예외로 두고 손대지 않는다.
 - 소스 파서를 고치면 `tests/fixtures/`의 샘플로 테스트를 함께 고친다. 샘플은 실제 응답을 잘라 쓰고, 손으로 만든 샘플은 파일 이름 끝에 `_handmade`를 붙인다.

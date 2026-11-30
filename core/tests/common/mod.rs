@@ -27,10 +27,7 @@ pub fn corpus() -> Vec<Item> {
     std::fs::create_dir(&dir).unwrap();
     let mut store = Store::open(&dir).unwrap();
     let sources = [
-        (
-            Source::arxiv(&["cs.CL".to_string()]),
-            "arxiv_rss_handmade.xml",
-        ),
+        (Source::arxiv(&["cs.CL".to_string()]), "arxiv_rss.xml"),
         (Source::hf_papers(), "hf_daily_papers.json"),
         (Source::hf_models(), "hf_models.json"),
         (Source::hf_spaces(), "hf_spaces.json"),
