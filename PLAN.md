@@ -1,66 +1,66 @@
 # Daily Gazette 계획
 
-논문, IT 뉴스, 허깅페이스 소식을 한곳에서 보는 iPhone 앱을 만든다. LLM은 쓰지 않는다. 수집, 중복 묶기, 관심도, 순위는 직접 구현한 알고리즘으로 한다.
+논문, IT 뉴스, 허깅페이스 소식을 한곳에서 보는 Android 앱(APK)을 만든다. LLM은 쓰지 않는다. 수집, 중복 묶기, 관심도, 순위는 직접 구현한 알고리즘으로 한다.
 
 - 이전 계획(EPUB을 만들어 이북 리더기로 발송)은 접었다. 필요해지면 7단계에서 "EPUB으로 내보내기"로 다시 판단한다.
 
-## 0. Rust로 iOS 앱을 만들 수 있나
+## 0. Android 전환과 Rust 구성
 
-만들 수 있다. 구성은 이렇다.
+iOS에서 Android 앱(APK)으로 전환한 이유는 배포 제약 때문이다.
 
-- Rust 코어를 iOS용 정적 라이브러리로 빌드한다. 실기기는 `aarch64-apple-ios`, Apple Silicon 시뮬레이터는 `aarch64-apple-ios-sim` 타깃이다. 둘 다 Rust 공식 지원 Tier 2라 rustup으로 표준 라이브러리를 받을 수 있다. 각 타깃을 `cargo build --release --target <타깃>`으로 따로 빌드한다. 두 `.a`와 공통 C 헤더를 `xcodebuild -create-xcframework -library <경로> -headers <헤더 폴더>`로 각각 지정해 묶는다. Xcode에 연결하고 bridging header나 module map으로 C 선언을 Swift에 노출한다. iOS 배포 타깃은 앱과 코어 모두 17.0으로 맞춘다.
-- 화면은 SwiftUI로 얇게 만든다. iOS 앱의 진입점, 화면, 네트워크, 백그라운드 갱신은 Apple SDK를 거쳐야 해서 Swift가 조금은 필요하다. 수집 계획, 파싱, 알고리즘, 저장은 Rust가 맡는다.
-- 화면까지 Rust로 짜는 방법(Slint, Makepad, Dioxus 등)도 있다. 하지만 큰 외부 의존성이고 iOS 지원이 아직 덜 다듬어져 있다. SwiftUI는 시스템 프레임워크라 의존성이 아니다.
-- Swift와 Rust 사이는 C ABI로 직접 잇는다. `extern "C"` 함수 몇 개가 JSON 문자열을 주고받는다. UniFFI·cbindgen은 쓰지 않는다.
+- iOS는 무료 Apple 계정이면 7일마다 다시 설치해야 하고, 기한 없이 쓰려면 유료 개발자 계정(연 $99)이 필요하다.
+- 웹 앱은 arXiv·GeekNews·Hugging Face 블로그가 브라우저 직접 요청(CORS)을 막아 별도 서버가 필요하다.
+- Android는 직접 만든 키로 서명한 APK를 기한 없이 설치할 수 있다. iOS 앱은 태그 `v0.5.0`에 남아 있다.
 
-지금 이 Mac에 없는 것:
-- Xcode: Command Line Tools만 있다. iOS 빌드와 시뮬레이터에는 Xcode 앱이 필요하다.
-- rustup: Rust가 Homebrew로 설치되어 있다. Homebrew Rust에는 iOS 타깃의 표준 라이브러리가 없으므로 rustup으로 바꾸고 `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`을 한다.
+구성은 이렇다.
+
+- Rust 코어(`core/`)를 Android용 동적 라이브러리(`cdylib`, `libgazette_core.so`)로 빌드한다. 타깃은 `aarch64-linux-android`(`arm64-v8a`)와 `x86_64-linux-android`(`x86_64`)이며, NDK 링커와 16KB 페이지 링크 옵션(`-Wl,-z,max-page-size=16384`)을 쓴다.
+- 앱(`android/`)은 Java와 Android 프레임워크 API만으로 얇게 만든다. AndroidX와 Gradle은 쓰지 않는다. 수집 계획, 파싱, 알고리즘, 저장은 Rust가 맡고, 화면·네트워크·백그라운드 갱신은 Android 앱이 맡는다.
+- Java와 Rust 사이는 외부 바인딩 생성기 없이 JNI 함수 3개(`Core.open/close/call`)로 바이트 배열(UTF-8 JSON)만 주고받는다.
+- 빌드 스크립트 `scripts/build-apk.sh`가 Rust 크로스 빌드부터 `aapt2` → `javac` → `d8` → `zipalign -P 16` → `apksigner`까지 한 번에 묶어 APK를 만든다. `--check` 옵션은 NDK 없이 Java·리소스·DEX만 검사한다.
+- 배포는 GitHub Actions가 맡는다. PR마다 APK를 만들어 에뮬레이터로 실행하고 화면을 남긴다. 태그마다 GitHub Secrets의 같은 키로 서명한 APK를 GitHub Release에 붙인다. 같은 키와 더 큰 `versionCode`로 덮어 설치하면 앱 데이터가 유지된다. 폰에서는 Release에서 APK를 받아 설치하거나 Obtainium(PAT로 비공개 저장소 지원)으로 자동 업데이트한다.
 
 ## 1. 구조
 
 ```
-SwiftUI 앱 ─ 화면, URLSession 받기, 백그라운드 갱신, Safari 뷰
-   │  C ABI (JSON 문자열)
+Android 앱(Java) ─ 화면, HttpURLConnection 받기, JobScheduler 갱신, 외부 브라우저
+   │  JNI (UTF-8 JSON 바이트 배열)
 Rust 코어 ─ 받을 주소 계획 → 응답 파싱 → 정규화 → 중복 묶기 → 점수 → 순위 → 저장·검색
    │
 Mac CLI ─ 같은 코어로 터미널에서 받기·순위 확인·가중치 조정
 ```
 
-- 네트워크 요청은 Swift의 URLSession이 한다. Rust가 받을 주소 목록을 내주면 Swift가 받아서 응답 바이트를 Rust에 넘긴다. 그래서 Rust 코어에는 HTTP·TLS 의존성이 없다.
-- 코어는 "바이트를 받아 데이터를 내놓는" 함수들이라 Mac에서 고정 샘플로 테스트할 수 있다.
+- 네트워크 요청은 Android 앱의 `HttpURLConnection`이 별도 스레드에서 한다. Rust가 받을 주소 목록을 내주면 앱이 받아서 응답 바이트를 Rust에 넘긴다. 그래서 Rust 코어에는 HTTP·TLS 의존성이 없다.
+- 코어는 "바이트를 받아 데이터를 내놓는" 함수들이라 Mac·Linux에서 고정 샘플로 테스트할 수 있다.
 - Mac CLI(`gazette-cli`)는 macOS에 들어 있는 `curl`을 하위 프로세스로 불러 받는다. 기본 설정과 URL 글로빙을 끄고 HTTP·HTTPS 요청과 리다이렉트만 허용한다. 응답은 배타 생성한 전용 임시 디렉터리에 받는다. 알고리즘은 앱 없이 터미널에서 다듬는다.
-- 글을 열 때는 `SFSafariViewController`를 쓴다. 읽기 모드는 지원하는 페이지에서만 가능하다. 앱 안의 본문 표시에는 별도 추출이 필요 없다. 핵심 문장에는 소스가 제공한 초록·피드 텍스트만 쓴다. 논문은 arXiv 초록 페이지와 PDF로 연결한다.
+- 글을 열 때는 외부 브라우저(`ACTION_VIEW`)로 연다. 앱 안의 본문 표시에는 별도 추출이 필요 없다. 핵심 문장에는 소스가 제공한 초록·피드 텍스트만 쓴다. 논문은 arXiv 초록 페이지와 PDF 링크를 함께 제공한다.
 
-C ABI(`core/include/gazette.h`, 구현 `core/src/ffi.rs`):
+JNI 경계(Java 선언 `android/java/io/github/damorisu/gazette/Core.java`, 안전한 디스패치 `core/src/api.rs`, JNI 진입점 `core/src/jni.rs`):
 
-```c
-GzCore *gz_open(const char *data_dir);
-void    gz_close(GzCore *core);
-void    gz_string_free(char *s);
-char   *gz_fetch_plan(GzCore *core, int64_t now, bool force);
-char   *gz_ingest(GzCore *core, const char *response_json, const uint8_t *body, size_t len, int64_t now);
-char   *gz_feed(GzCore *core, const char *query_json, int64_t now);
-char   *gz_event(GzCore *core, const char *event_json, int64_t now);
-char   *gz_config(GzCore *core);
-char   *gz_set_config(GzCore *core, const char *config_json);
+```java
+static native long open(byte[] directory);
+static native void close(long handle);
+static native byte[] call(long handle, int op, byte[] argument, byte[] body, long now, boolean flag);
 ```
 
-- `gz_open`은 실패하면 NULL을 돌려준다. 시각(`now`)은 호출하는 쪽이 넘겨 테스트에서 고정할 수 있게 한다.
-- 피드 질의: `{tab: today|papers|models|news|saved, search?, tag?, limit?}`(limit 1~200, 기본 50). 뉴스 탭에는 블로그 글도 들어간다. 응답: `{tab, count, items: [카드], trending?: [{term, count, z}]}`. 오늘 탭에서 검색·태그가 없을 때만 떠오르는 키워드를 최대 8개 넣는다. 카드: `{id, kind, title, url, sources, published, signals: [{label, value}], tags, key_sentence, story_size, links, saved, exploration}`.
-- 이벤트: `{item_id, action: impression|open|save|unsave|hide|unhide|more|less, at?}`. 응답 `{recorded}`. 노출은 항목마다 하루 한 번만 기록한다.
-- 설정: `gz_config`는 `config.json`과 같은 꼴을 돌려주고, `gz_set_config`는 빠진 값을 기본값으로 채워 저장한 뒤 저장된 설정을 돌려준다.
-- 안전 계약은 아래 목록이 전부다. 주석 규칙 때문에 코드에는 `# Safety` 문서를 두지 않고 `ffi.rs`에서만 clippy의 `missing_safety_doc`을 끈다.
+- 코어는 `rlib`과 `cdylib`으로 빌드한다. Java와 Rust는 `Core.open`, `Core.close`, `Core.call` 세 함수로 바이트 배열(UTF-8 JSON)만 주고받는다.
+- 디스패치는 안전한 `core/src/api.rs`에 둔다. 연산 코드는 `1` 받기 계획, `2` 응답 반영(보존 기간 정리 포함), `3` 피드, `4` 이벤트, `5` 설정 읽기, `6` 설정 쓰기다.
+- `unsafe`는 `core/src/jni.rs`에만 둔다. 외부 크레이트 없이 `JNIEnv` 함수표를 직접 부르며, 함수표 인덱스(`ExceptionClear` 17, `GetArrayLength` 171, `NewByteArray` 176, `GetByteArrayRegion` 200, `SetByteArrayRegion` 208, `ExceptionCheck` 228)는 JDK `jni.h`에서 확인했다.
+- `Core.open`은 실패하면 `0`을 돌려준다. 시각(`now`)은 호출하는 쪽이 넘겨 테스트에서 고정할 수 있게 한다.
+- 피드 질의(연산 3): `{tab: today|papers|models|news|saved, search?, tag?, limit?}`(비우면 기본값, limit 1~200, 기본 50). 뉴스 탭에는 블로그 글도 들어간다. 응답: `{tab, count, items: [카드], trending?: [{term, count, z}]}`. 오늘 탭에서 검색·태그가 없을 때만 떠오르는 키워드를 최대 8개 넣는다. 카드: `{id, kind, title, url, sources, published, signals: [{label, value}], tags, key_sentence, story_size, links, saved, exploration}`.
+- 이벤트(연산 4): `{item_id, action: impression|open|save|unsave|hide|unhide|more|less, at?}`. 응답 `{recorded}`. 노출은 항목마다 하루 한 번만 기록한다.
+- 설정(연산 5·6): 연산 5는 `config.json`과 같은 꼴을 돌려주고, 연산 6은 빠진 값을 기본값으로 채워 저장한 뒤 저장된 설정을 돌려준다.
 
-- 문자열은 모두 NUL로 끝나는 UTF-8이다. 인자로 받은 포인터는 호출하는 동안만 읽고 보관하지 않는다.
-- Rust가 돌려준 문자열은 Swift가 소유한다. 고치지 않고 `gz_string_free`로 한 번만 해제한다.
-- 실패는 `{"error": "..."}` JSON으로 돌려준다. 경계 함수는 `catch_unwind`로 panic을 잡아 오류로 바꾼다. panic이 Swift로 넘어가지 않는다.
-- `GzCore`는 동시에 한 호출만 받는다. 호출마다 스레드가 달라도 된다(Rust 쪽은 `Send`). Swift는 actor 하나로 호출을 줄 세운다. 갱신이 진행 중이면 새 갱신 요청은 무시한다. `gz_close`는 진행 중인 호출과 받기가 모두 끝난 뒤 한 번 부른다.
+안전 계약:
+- 주석 규칙 때문에 코드에는 `# Safety` 문서를 두지 않고 `core/src/jni.rs`에서만 clippy의 `missing_safety_doc`을 끈다.
+- 인자로 받은 바이트 배열은 호출하는 동안 Rust가 복사해 읽고 보관하지 않는다. 응답은 새 `byte[]`로 돌려준다.
+- 실패는 `{"error": "..."}` JSON으로 돌려준다. `core/src/api.rs`가 `catch_unwind`로 panic을 잡아 오류로 바꾸므로 panic이 JNI 경계를 넘어가지 않는다. JNI 호출 중 Java 예외가 생기면 확인한 뒤 지운다.
+- 핸들은 동시에 한 호출만 받는다. 호출자는 핸들별 호출을 직렬화하고(`Gazette`의 단일 코어 스레드), 진행 중인 호출과 받기가 모두 끝난 뒤 `Core.close`를 한 번만 부른다. 갱신이 진행 중이면 새 갱신 요청은 완료 대기 목록에만 붙인다.
 
 받기 계약:
-- 요청: `{id, url, headers, timeout_ms}`. headers에는 지난번 응답의 `ETag`·`Last-Modified`로 만든 조건부 요청 헤더가 들어간다. 여러 페이지가 필요하면 다음 페이지는 ingest 뒤 다음 `gz_fetch_plan`에서 나온다.
-- 응답(`response_json`): `{request_id, status, final_url, headers}`. status 0은 전송 오류·취소이고 그 소스는 다음 회차에 다시 받는다. 304는 변화 없음이다.
-- body는 URLSession이 압축을 푼 바이트다. UTF-8만 받는다. 다른 인코딩이면 그 소스를 오류로 기록한다. EUC-KR 소스가 생기면 그때 `encoding_rs`를 판단한다.
+- 요청(연산 1, `flag`는 강제 갱신 여부): `{requests: [{id, url, headers, timeout_ms}]}`. `headers`에는 지난번 응답의 `ETag`·`Last-Modified`로 만든 조건부 요청 헤더가 들어간다. 여러 페이지가 필요하면 다음 페이지는 응답 반영 뒤 다음 받기 계획에서 나온다. 한 회차에서 같은 요청 id·URL은 다시 받지 않아 전송 실패는 다음 회차로 미룬다.
+- 응답(연산 2, `argument`): `{request_id, status, final_url, headers}`. status 0은 전송 오류·취소이고 그 소스는 다음 회차에 다시 받는다. 304는 변화 없음이다.
+- `body`는 `HttpURLConnection`이 압축을 푼 바이트다. UTF-8만 받는다. 다른 인코딩이면 그 소스를 오류로 기록한다. EUC-KR 소스가 생기면 그때 `encoding_rs`를 판단한다.
 
 ## 2. 소스
 
@@ -151,53 +151,71 @@ char   *gz_set_config(GzCore *core, const char *config_json);
 
 ## 4. 저장
 
-- 앱의 Application Support 폴더에 Rust가 직접 쓴다.
+- 앱 내부 저장소(`Context.getFilesDir()`)에 Rust가 직접 쓴다.
   - `items.jsonl`: 항목
   - `events.jsonl`: 사용자 행동(노출 포함). 저장함은 마지막 save/unsave, 숨김은 마지막 hide/unhide로 정한다. 숨긴 항목은 모든 탭에서 빠지고, 저장한 항목은 90일이 지나도 지우지 않는다.
   - `state.json`: 소스별 마지막 갱신 시각
+  - `config.json`: arXiv 카테고리, 소스 스위치, 피드 목록, 관심 키워드
 - 저장하지 않은 항목은 90일이 지나면 지운다. 수천 건 수준이라 시작할 때 모두 메모리에 올린다. SQLite는 쓰지 않는다.
 - 파일은 같은 디렉터리에 고유 이름으로 배타 생성한 임시 파일에 완전히 쓴 뒤 rename해서 파일 하나의 교체를 원자적으로 한다. 여러 파일의 일관성과 전원 손실 때의 내구성까지 보장하지는 않는다.
 
 ## 5. 앱 화면
 
-- 탭: 오늘(전체 순위) · 논문 · 모델 · 뉴스 · 저장함
-- 카드: 제목, 출처·시간, 신호(▲ upvotes, points), 태그, 핵심 문장, "같은 소식 n곳"
-- 동작: 누르면 Safari 뷰로 연다. 길게 누르면 저장, 숨기기, "이런 것 더", "이런 것 덜"이 나온다.
-- 설정: arXiv 카테고리, 키워드, RSS 추가, 학습 초기화
-- 갱신: 앱을 열 때와 당겨서 새로고침할 때 받는다. `BGAppRefreshTask`도 등록하지만, 실행 시점은 iOS가 정하므로 그것에 기대지 않는다.
-- 대상: iOS 17 이상, 한국어 화면
+- 대상: Android API 26 이상, 한국어 화면. Java와 Android 프레임워크 API만 쓰며 JSON은 `org.json`을 쓴다(AndroidX·Gradle 없음). API 29 이상은 시스템의 `DeviceDefault.DayNight`에 `windowActionBar=false`와 `windowNoTitle=true`를 적용한다(SDK에 `DayNight.NoActionBar` 스타일은 없다).
+- 실행 구조: 코어 호출은 단일 스레드(`ExecutorService`)로 줄 세우고, 네트워크는 별도 스레드 풀에서 `HttpURLConnection`으로 받는다.
+- 아래 탭 5개: 오늘(전체 순위) · 논문 · 모델 · 뉴스 · 저장함.
+- 검색과 트렌드: 위 도구줄에 검색창(`SearchView`), 새로고침, 설정 버튼을 둔다. 오늘 탭에서는 떠오르는 키워드 칩이 가로로 나오며 누르면 그 키워드로 검색한다.
+- 카드: 종류(`논문`·`모델`·`스페이스`·`뉴스`·`글`), 출처·시간, 제목(저장 시 `★`), 핵심 문장, 신호(upvotes·points 등), "같은 소식 n곳", 탐색 표시, 태그 칩. 태그를 누르면 같은 태그 목록으로 걸러 본다.
+- 동작: 카드를 누르면 외부 브라우저로 원문을 열고 열기 이벤트를 기록한다. 길게 누르면 팝업 메뉴에서 저장(또는 저장 취소), "이런 것 더", "이런 것 덜", 숨기기, 항목 링크를 고른다.
+- 설정 화면: 관심 키워드, arXiv 카테고리, 소스 스위치(허깅페이스 논문·모델·스페이스, Hacker News), RSS·Atom 피드 편집, 지금 모두 새로 받기.
+- 갱신: 앱으로 돌아올 때 마지막 받기 이후 30분이 지났으면 받고, 새로고침 버튼으로도 받는다. `JobScheduler`(`RefreshJob`)로 네트워크가 연결된 상태에서 3시간마다 영속 백그라운드 받기를 등록한다.
 
 ## 6. 디렉터리 구조
 
 ```
 daily-gazette/
 ├── Cargo.toml                 워크스페이스
-├── core/                      Rust 코어 (staticlib + rlib)
-│   ├── tests/sources.rs       소스별 고정 샘플 통합 테스트
+├── core/                      Rust 코어 (rlib + cdylib)
+│   ├── tests/                 고정 샘플·알고리즘 통합 테스트
+│   │   ├── common/mod.rs
+│   │   └── {sources,text,rank,learn}.rs
 │   └── src/
-│       ├── lib.rs             Core: 받기 계획, 응답 반영, 저장
-│       ├── ffi.rs             C ABI (4단계)
+│       ├── lib.rs             Core: 받기 계획, 응답 반영, 피드, 저장
+│       ├── api.rs             안전한 연산 1~6 JSON 디스패치
+│       ├── jni.rs             JNI 경계 (Core.open/close/call, 유일한 unsafe)
 │       ├── json.rs, xml.rs, html.rs, url.rs, time.rs
-│       ├── item.rs, config.rs, store.rs
-│       ├── sources/{arxiv,feed,hf,hn}.rs
-│       ├── text/{token,minhash,tfidf,bm25,textrank,trend}.rs
-│       ├── rank/{mod,learn,popularity,mmr}.rs
-│       └── store.rs
+│       ├── item.rs, config.rs, events.rs, feed.rs, store.rs
+│       ├── sources/{mod,arxiv,feed,hf,hn}.rs
+│       ├── text/{mod,token,minhash,tfidf,bm25,textrank,trend}.rs
+│       └── rank/{mod,learn,popularity,mmr}.rs
 ├── cli/                       Mac용 CLI (curl로 받기)
+├── android/                   Android 앱 (Java, AndroidX·Gradle 없음)
+│   ├── AndroidManifest.xml
+│   ├── java/io/github/damorisu/gazette/
+│   │   ├── Core.java          JNI 선언과 연산 코드
+│   │   ├── Gazette.java       단일 코어 스레드·HttpURLConnection 받기
+│   │   ├── MainActivity.java  탭·검색·트렌드 칩·목록
+│   │   ├── CardAdapter.java   카드·태그·길게 누르기 메뉴·외부 브라우저
+│   │   ├── SettingsActivity.java
+│   │   └── RefreshJob.java    JobScheduler 3시간 주기 받기
+│   ├── hosttest/              Mac·Linux JVM JNI 테스트
+│   └── res/                   아이콘·문자열·테마 리소스
+├── scripts/
+│   ├── build-apk.sh           NDK 크로스 빌드·패키징·정렬·서명(--check 지원)
+│   ├── jni-host-test.sh       호스트 JVM JNI 실행 검사
+│   └── android-smoke.sh       CI 전용 에뮬레이터 실행·화면 저장
 ├── .github/                   CI, PR·이슈 템플릿, Dependabot
-├── ios/                       Xcode 프로젝트 (SwiftUI)
-├── scripts/build-xcframework.sh
 └── tests/fixtures/            소스별 응답 샘플
 ```
 
 ## 7. 의존성
 
-외부 크레이트는 쓰지 않는다.
+외부 크레이트와 외부 Java·Android 라이브러리는 쓰지 않는다.
 
-- 네트워크를 URLSession에 맡겨서 이전 계획의 `ureq`·`rustls`가 빠졌다. 원문 표시는 Safari 뷰에 맡겨서 `scraper`도 빠졌다. Safari 뷰는 추출한 본문을 코어에 돌려주지 않는다.
+- 네트워크를 Android의 `HttpURLConnection`에 맡겨서 `ureq`·`rustls`가 없다. 원문 표시는 외부 브라우저에 맡겨서 `scraper`도 없다.
 - 피드 XML도 직접 파싱한다. 필요한 것은 요소·속성·텍스트·CDATA·주석·처리 명령, XML 기본 엔티티와 숫자 참조, 네임스페이스 해석이다. 피드는 1 MB 이하라 트리로 한 번에 읽는다. 닫는 태그가 어긋나면 가장 가까운 같은 이름의 열린 요소까지 닫는다. UTF-8이 아닌 인코딩 선언과 128단계를 넘는 중첩은 오류로 본다. 처음에는 `quick-xml`을 쓰려 했지만, 이 범위는 직접 만들 수 있어 뺐다.
-- Swift 쪽은 시스템 프레임워크만 쓴다: SwiftUI, Foundation, SafariServices, BackgroundTasks.
-- 직접 만드는 것: JSON, XML, 날짜 파싱, HTML 태그 제거, URL 정규화, 토큰화·어간, MinHash·LSH, TF-IDF, BM25, TextRank, 로지스틱 회귀, MMR, 트렌드 z-점수, 역색인, 저장 형식, C ABI, XCFramework 빌드 스크립트.
+- Android 쪽은 Android 프레임워크 API와 내장 라이브러리(`org.json`, `HttpURLConnection`, `JobScheduler`)만 쓴다. AndroidX와 Gradle은 쓰지 않는다. 화면이 단순한 목록·검색·설정뿐이라 프레임워크 위젯으로 충분하며, Gradle과 AndroidX를 들이면 빌드 래퍼·외부 저장소·전이 의존성이 크게 늘기 때문이다. 대신 SDK 도구(`aapt2`·`javac`·`d8`·`zipalign`·`apksigner`)를 `scripts/build-apk.sh`로 직접 부른다(v0.5.0까지의 iOS 앱도 시스템 프레임워크만 썼다).
+- 직접 만드는 것: JSON, XML, 날짜 파싱, HTML 태그 제거, URL 정규화, 토큰화·어간, MinHash·LSH, TF-IDF, BM25, TextRank, 로지스틱 회귀, MMR, 트렌드 z-점수, 역색인, 저장 형식, JNI 바인딩(`core/src/jni.rs`), APK 빌드·호스트 테스트·에뮬레이터 스크립트.
 
 ## 8. 단계별 진행
 
@@ -205,41 +223,44 @@ daily-gazette/
 
 | 단계 | 내용 | 완료 조건 |
 |---|---|---|
-| 0 | 워크스페이스, AGENTS.md, .gitignore, GitHub 저장소·CI·템플릿·보호 규칙 | `cargo test` 통과, CI의 macOS 러너에서 iOS 두 타깃 `cargo build` 성공. 로컬 Xcode·rustup은 4단계 전까지 준비한다. |
+| 0 | 워크스페이스, AGENTS.md, .gitignore, GitHub 저장소·CI·템플릿·보호 규칙 | `cargo test` 통과, CI 빌드 성공(v0.5.0까지 iOS 타깃 빌드) |
 | 1 | 수집: 소스 파서, 정규화, 저장, `gazette-cli fetch` | 소스별 고정 샘플 테스트 통과, 실제로 받은 항목이 터미널에 나온다 |
 | 2 | 텍스트: 토큰화, TF-IDF, 중복 묶기, BM25 검색, TextRank, 태그 | 고정 데이터에서 같은 논문이 한 묶음이 되고, 검색 결과가 기대한 순서로 나온다 |
 | 3 | 순위: 인기 백분위, 신선도, 키워드 관심도, MMR, `gazette-cli rank` | 상위 10개에 같은 출처가 5개를 넘지 않고 같은 소식 묶음이 두 번 나오지 않는다. 실제 데이터로 뽑은 오늘 목록을 직접 보고 납득한다(가중치 조정). |
-| 4 | iOS: C ABI, XCFramework 스크립트, SwiftUI 목록·설정, URLSession 받기, 노출 기록 | 시뮬레이터에서 오늘 목록이 뜨고 글이 열린다. CI의 macOS 러너에서 앱을 빌드해 시뮬레이터로 실행하고 화면을 찍어 확인한다(`scripts/simulator-smoke.sh`). |
+| 4 | iOS 앱(완료, 6단계에서 Android 앱으로 대체, `v0.5.0` 태그에 보관) | 시뮬레이터에서 오늘 목록이 뜨고 글이 열린다(완료) |
 | 5 | 학습: 로지스틱 회귀, 즉시 반영, 탐색 슬롯, 떠오르는 키워드, `gazette-cli eval` | 합성 데이터에서 한 주제를 세 번 숨기면 그 주제 항목들의 평균 순위가 내려가는 것을 테스트로 확인한다 |
-| 6 | 실기기 설치, 백그라운드 갱신, 다듬기 | 실기기에서 일주일 동안 매일 쓴다 |
+| 6 | Android 앱과 실기기: JNI 경계, Java 앱, APK 빌드·서명·에뮬레이터, 백그라운드 갱신, 다듬기 | CI 에뮬레이터에서 오늘 목록이 뜨고 글이 열림, 실제 폰에 설치해 일주일 사용 |
 | 7 | 선택: 위젯, iCloud 동기화, Mac 앱, EPUB 내보내기 | 6단계 사용 경험으로 정한다 |
 
 ### 형상관리
 
 - 저장소: `https://github.com/Damorisu/daily-gazette`. 규칙의 원본은 AGENTS.md다.
 - 단계마다 마일스톤과 이슈를 하나씩 두고, `stage-<번호>-<이름>` 브랜치에서 일한 뒤 PR로 병합한다.
-- CI(GitHub Actions): Linux에서 `cargo fmt --check`·`clippy -D warnings`·`cargo test`를, macOS 러너에서 iOS 두 타깃 빌드를 한다. 4단계부터는 Xcode 빌드와 시뮬레이터 테스트를 더한다.
+- CI(GitHub Actions): 세 작업을 돌린다. `fmt · clippy · test`는 Linux에서 `cargo fmt --check`·`clippy -D warnings`·`cargo test`를 확인한다. `Android 빌드`는 PR마다 `scripts/build-apk.sh`로 APK를 만든다. `Android 에뮬레이터`는 `scripts/android-smoke.sh`로 에뮬레이터에서 실행해 화면을 아티팩트로 남긴다(v0.5.0까지는 macOS 러너의 `iOS 타깃 빌드`였다).
 - `main`은 보호한다: PR로만 병합하고, CI 두 작업이 통과해야 한다. squash merge만 쓴다.
-- 단계가 끝나면 `v0.<단계>.0` 태그와 GitHub Release를 만든다. Dependabot이 Actions 버전을 매주 확인한다.
+- 배포와 릴리스: 단계가 끝나면 `v0.<단계>.0` 태그와 GitHub Release를 만든다. 태그마다 GitHub Actions가 GitHub Secrets의 같은 키로 서명한 APK를 Release에 붙인다. 같은 키와 더 큰 `versionCode`로 덮어 설치하면 데이터가 유지된다. 폰에서는 Release에서 APK를 받아 설치하거나, Obtainium(PAT로 비공개 저장소 지원)으로 자동 업데이트한다. Dependabot이 Actions 버전을 매주 확인한다.
 
 ## 9. 테스트
 
 - 단위: 소스 파서(고정 샘플), JSON·날짜, MinHash의 Jaccard 추정 오차, BM25·TF-IDF의 손 계산 값, TextRank, 합성 데이터로 로지스틱 회귀 수렴, MMR.
 - 순위 평가(`gazette-cli eval`, 5단계): 노출 날짜 앞 70%로 시작하고 뒤 30%의 날짜마다 그날 이전 이벤트로 학습한다. 그날 노출된 저장 항목을 예측 확률과 인기 점수로 각각 정렬한다. 상위 최대 10개 중 당일 열기·저장·더 비율과 날짜별 평균을 출력한다. 노출 날짜가 2일 미만이면 오류를 낸다.
-- C ABI: Rust 테스트에서 C ABI 함수를 직접 불러 열기·받기·목록·해제가 짝이 맞는지 확인한다.
-- iOS: 시뮬레이터 화면을 찍어 확인한다.
+- API(`core/src/api.rs`): Rust 테스트에서 연산 1~6, 보존 기간 정리와 저장 항목 유지, 잘못된 JSON·UTF-8·연산 코드 오류 응답을 확인한다.
+- JNI 호스트 테스트(`scripts/jni-host-test.sh`): Mac·Linux JVM에서 JNI를 실제로 불러 수집·저장·설정·이모지·오류 응답을 검증한다.
+- Android 빌드 검사(`scripts/build-apk.sh --check`): NDK 없이 `aapt2`·`javac`·`d8`로 Java와 리소스를 검사한다.
+- Android 에뮬레이터(`scripts/android-smoke.sh`): CI에서 APK를 설치해 실행하고 오늘 목록(`today.png`)과 첫 글 열기(`open.png`) 화면을 저장해 충돌 여부를 확인한다(v0.5.0까지는 iOS 시뮬레이터에서 확인했다).
 
 ## 10. 위험
 
 - API 변경: Hugging Face API는 바뀔 수 있다. 소스마다 파서를 나누고, 파싱에 실패하면 그 회차만 건너뛰고 기존 항목은 유지한다.
 - arXiv 분량: cs 분야는 하루 수백 편이다. 카테고리를 좁히고, 관심도 상위만 보여 준다.
 - 콜드 스타트: 처음에는 학습 기록이 없으므로 키워드 BM25로 시작한다.
-- 백그라운드 갱신: 시점이 보장되지 않으므로 앱을 열 때 받는 것을 기본으로 한다.
-- 서명: 무료 Apple ID로 설치한 앱은 7일이 지나면 실행되지 않아 Xcode로 다시 설치해야 한다. 유료 개발자 프로그램은 1년이다.
-- 백그라운드 갱신: 실행되면 약 30초 안에 끝내야 한다. 받기와 순위 계산을 그 안에 마치도록 소스별로 시간을 제한한다.
+- 사이드로딩: 스토어 없이 APK를 직접 설치하므로 기기에서 "알 수 없는 앱 설치" 허용이 필요하며, 기기·OS 버전에 따라 보안 경고가 나올 수 있다.
+- 서명 키 분실: Android는 같은 키로 서명한 APK만 데이터를 유지한 채 덮어 설치할 수 있다. 키를 잃어버리면 앱을 지우고 새로 설치해야 하며 저장한 항목·학습 기록·설정이 초기화된다. 키와 비밀번호는 GitHub Secrets 외에 안전한 곳에 따로 백업한다.
+- 백그라운드 제한: Android Doze 모드와 제조사별 배터리 절전 정책 때문에 `JobScheduler`의 3시간 주기 실행은 지연되거나 중단될 수 있다. 앱을 열 때 마지막 받기 이후 30분이 지났으면 받는 것을 기본으로 하고, 소스별로 요청 시간을 제한한다.
 
 ## 11. 정해야 할 것
 
-- Xcode 설치와 Homebrew Rust를 rustup으로 바꾸는 일(이 Mac의 설정 변경)
-- Apple 개발자 프로그램(유료) 가입 여부: 무료 Apple ID는 7일마다 다시 설치해야 한다.
+- 릴리스 서명 키는 `build/keys/`에 보관하고 GitHub Secrets에 등록한다. 별도 안전한 장소의 백업은 남아 있다.
+- 폰 업데이트 방식: GitHub Release에서 APK를 직접 받아 설치할지, Obtainium(비공개 저장소면 PAT 설정)을 쓸지.
 - 처음 쓸 arXiv 카테고리와 관심 키워드. 정하기 전에는 cs.CL·cs.LG·cs.AI로 시작한다.
+- 로컬 NDK·rustup Android 타깃 설치 여부: 로컬에서는 `jni-host-test.sh`와 `build-apk.sh --check`만 돌리고 전체 APK 빌드·에뮬레이터 확인은 CI에 맡길지 정한다.

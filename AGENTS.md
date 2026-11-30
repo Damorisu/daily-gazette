@@ -4,9 +4,9 @@
 
 ## 프로젝트
 
-- 논문·IT 뉴스·허깅페이스 소식을 모아 보는 iPhone 앱. Rust 코어 + SwiftUI.
+- 논문·IT 뉴스·허깅페이스 소식을 모아 보는 Android 앱(APK). Rust 코어 + Java 프레임워크 API.
 - 계획과 설계: `PLAN.md`. 설계를 바꾸면 같은 PR에서 PLAN.md도 고친다.
-- 구조: `core/`(Rust 코어 라이브러리), `cli/`(Mac용 CLI), `ios/`(Xcode 프로젝트, 4단계부터), `tests/fixtures/`(소스 응답 샘플).
+- 구조: `core/`(Rust 코어 라이브러리), `cli/`(Mac용 CLI), `android/`(Java 앱, AndroidX·Gradle 없음), `tests/fixtures/`(소스 응답 샘플).
 
 ## 명령
 
@@ -15,7 +15,7 @@
 - 저장된 항목 보기: `cargo run -p gazette-cli -- --data data list --kind paper`
 - 소스별 상태: `cargo run -p gazette-cli -- --data data sources`
 - 검색·같은 소식·항목 자세히: `gazette-cli --data data search <질의>`, `dupes`, `show <항목 id>`
-- iOS: `scripts/build-xcframework.sh`(rustup의 cargo와 iOS 두 타깃 필요), `xcodebuild -project ios/Gazette.xcodeproj -target Gazette -sdk iphonesimulator -configuration Debug ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build`, `scripts/simulator-smoke.sh`(시뮬레이터 실행·화면 저장). Xcode 라이선스에 동의하기 전에는 Rust만 `DEVELOPER_DIR=/Library/Developer/CommandLineTools cargo ...`로 빌드한다.
+- JNI 호스트 검사: `scripts/jni-host-test.sh`
 - 오늘 순위: `gazette-cli --data data rank --explain` (탭: `--kind paper|model|news|post`, 조정: `--keywords`, `--weights 0.5,0.3,0.2`, `--lambda 0.7`)
 
 - 행동 기록: `gazette-cli --data data mark <action> <항목 id>`
@@ -24,7 +24,7 @@
 ## 코드 규칙
 
 - 외부 크레이트 없이 직접 만든다. 새 의존성은 직접 만들기 어려운 이유를 PR 본문의 "의존성" 칸에 적을 때만 넣는다.
-- `unsafe`는 C ABI 경계(`core/src/ffi.rs`)에만 둔다. Swift 쪽 앱 코드는 `ios/Gazette/`에 두고 Xcode 프로젝트는 폴더를 그대로 따라가므로(동기화 그룹) 파일을 더할 때 프로젝트 파일을 고치지 않는다.
+- `unsafe`는 JNI 경계(`core/src/jni.rs`)에만 둔다. 디스패치 로직은 안전한 `core/src/api.rs`에 둔다.
 - 네트워크 코드는 코어에 넣지 않는다. 코어는 받은 바이트를 해석만 한다.
 - 주석을 쓰지 않는다(`//`, `///`, `//!`, 설정·템플릿 파일의 주석 포함). 의도는 이름, 타입, 테스트로 드러낸다. 설명이 필요한 설계는 PLAN.md에 쓴다. 도구가 만드는 파일(`Cargo.lock`의 머리말, `project.pbxproj`의 첫 줄 `// !$*UTF8*$!`과 Xcode가 덧붙이는 표시)은 예외로 두고 손대지 않는다.
 - 소스 파서를 고치면 `tests/fixtures/`의 샘플로 테스트를 함께 고친다. 샘플은 실제 응답을 잘라 쓰고, 손으로 만든 샘플은 파일 이름 끝에 `_handmade`를 붙인다.
@@ -40,7 +40,7 @@
 - 커밋 메시지: Conventional Commits. `feat(core): ...`, `fix(cli): ...`, `docs: ...`, `test: ...`, `ci: ...`, `chore: ...`, `refactor: ...`. 제목은 영어 명령문 72자 이내, 본문은 필요할 때만.
 - PR:
   - 템플릿을 채우고 본문에 `Closes #<이슈>`를 쓴다. 마일스톤과 라벨을 붙인다.
-  - CI(`fmt · clippy · test`, `iOS 타깃 빌드`)가 통과하고 검토를 마친 뒤 squash merge한다. 병합한 브랜치는 지운다.
+  - CI(`fmt · clippy · test`, `Android 빌드`)가 통과하고 검토를 마친 뒤 squash merge한다. 병합한 브랜치는 지운다.
   - 검토는 codex가 PR diff를 보고 PR에 리뷰 코멘트로 남긴다. 명백한 오류는 같은 브랜치에서 고친다.
 - 단계가 끝나면 `main`에 `v0.<단계>.0` 태그를 달고 GitHub Release에 변경 요약을 쓴다.
 

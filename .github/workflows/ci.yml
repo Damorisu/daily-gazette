@@ -30,29 +30,67 @@ jobs:
       - run: cargo clippy --workspace --all-targets
       - run: cargo test --workspace
 
-  ios:
-    name: iOS 타깃 빌드
-    runs-on: macos-latest
+  android:
+    name: Android 빌드
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Rust 툴체인과 iOS 타깃
+      - name: Rust 툴체인과 Android 타깃
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
-          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-      - name: XCFramework
-        run: CARGO=cargo scripts/build-xcframework.sh
-      - name: 앱 빌드(시뮬레이터)
-        run: >
-          xcodebuild -project ios/Gazette.xcodeproj -target Gazette
-          -sdk iphonesimulator -configuration Debug
-          ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
-      - name: 시뮬레이터에서 실행
-        run: scripts/simulator-smoke.sh
-      - name: 화면 저장
-        if: always()
-        uses: actions/upload-artifact@v4
+          rustup target add aarch64-linux-android x86_64-linux-android
+      - run: scripts/jni-host-test.sh
+      - name: 서명 키 준비
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/gazette.keystore"
+            chmod 600 "$RUNNER_TEMP/gazette.keystore"
+            echo "KEYSTORE=$RUNNER_TEMP/gazette.keystore" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$SIGNING_PASSWORD" >> "$GITHUB_ENV"
+          fi
+      - name: APK 빌드
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: scripts/build-apk.sh
+      - uses: actions/upload-artifact@v4
         with:
-          name: simulator-screens
-          path: ios/build/screens
-          if-no-files-found: ignore
+          name: gazette-apk
+          path: build/android/gazette.apk
+          if-no-files-found: error
+
+  android-emulator:
+    name: Android 에뮬레이터
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ANDROID_AVD_HOME: /home/runner/.android/avd
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: gazette-apk
+          path: build/android
+      - name: KVM 설정
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: 에뮬레이터 설치
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || test "${PIPESTATUS[1]}" -eq 0
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n gazette -k "system-images;android-35;google_apis;x86_64" --force
+      - name: 앱 실행
+        run: scripts/android-smoke.sh build/android/gazette.apk build/android/screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screens
+          path: build/android/screens
+          if-no-files-found: warn
