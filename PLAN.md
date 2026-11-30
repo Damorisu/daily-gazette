@@ -234,7 +234,7 @@ daily-gazette/
 
 | 크레이트 | 범위 | 직접 만들기 어려운 이유 |
 |---|---|---|
-| slint 1.19.x | 앱 화면 | 글꼴 렌더링·입력·IME·Android 액티비티 연결을 직접 만들기 어렵다. Android는 `backend-android-activity-06`과 `renderer-femtovg`(추가 `.so` 없음, Skia 회피), 데스크톱은 기본 winit 백엔드를 쓴다. |
+| slint 1.19.x | 앱 화면 | 글꼴 렌더링·입력·IME·Android 액티비티 연결을 직접 만들기 어렵다. Android는 `backend-android-activity-06`의 Skia 렌더러를 쓰고 NDK r30이 필요하다. 데스크톱은 winit과 FemtoVG를 쓴다. |
 | ureq 3 (`rustls`) | 앱 받기 | TLS를 직접 구현할 수 없다. 암호 제공자로 `ring`(NDK `clang`·`llvm-ar`로 빌드, CMake 필요한 `aws-lc-rs` 회피), 루트 인증서로 `webpki-roots`(Java 없이 동작)를 쓴다. |
 
 - Slint는 Royalty-free 2.0으로 사용하며 설정 화면에 `AboutSlint`를 표시한다.

@@ -56,7 +56,7 @@ Rust 코어와 Rust(Slint) 앱이 화면·네트워크 받기·저장을 맡고,
 
 | 크레이트 | 용도 | 직접 만들기 어려운 이유 |
 |---|---|---|
-| `slint` 1.19.x | 앱 화면 | 글꼴 렌더링·입력·IME·Android 액티비티 연결을 직접 만들기 어렵다. Android는 `backend-android-activity-06`과 `renderer-femtovg`, 데스크톱은 기본 winit 백엔드를 쓴다. |
+| `slint` 1.19.x | 앱 화면 | 글꼴 렌더링·입력·IME·Android 액티비티 연결을 직접 만들기 어렵다. Android는 `backend-android-activity-06`의 Skia 렌더러를 쓰고 NDK r30이 필요하다. 데스크톱은 winit과 FemtoVG를 쓴다. |
 | `ureq` 3 (`rustls`) | 앱 받기 | TLS를 직접 구현할 수 없다. 암호 제공자로 `ring`, 루트 인증서로 `webpki-roots`를 쓴다. |
 
 - Slint는 Royalty-free 2.0 라이선스로 쓰며 설정 화면에 `AboutSlint`를 표시한다.
@@ -67,7 +67,7 @@ Rust 코어와 Rust(Slint) 앱이 화면·네트워크 받기·저장을 맡고,
 ### 필요한 도구
 
 - `rustup`: 안정 툴체인(`rustfmt`, `clippy`). 전체 APK 빌드 시 `aarch64-linux-android`, `x86_64-linux-android` 타깃이 필요하다.
-- Android SDK·NDK: `build-tools`(`aapt2`, `d8`, `zipalign`, `apksigner`)와 Android 플랫폼이 필요하다. NDK는 전체 APK 빌드에만 필요하며 `--check`는 NDK 없이 실행한다.
+- Android SDK·NDK: `build-tools`(`aapt2`, `d8`, `zipalign`, `apksigner`)와 Android 플랫폼이 필요하다. NDK r30은 전체 APK 빌드에만 필요하며 `--check`는 NDK 없이 실행한다.
 - JDK 17 이상: Android Java 연결 컴파일(`javac --release 17`)과 Slint Android Java 도우미 빌드에 쓴다.
 
 ### 명령
