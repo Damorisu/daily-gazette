@@ -67,3 +67,26 @@
 
 - 검토: 즉시 보정의 항목 조회를 해시 색인으로 바꾸고 같은 항목의 반복 행동을 합쳤다. 후보×이벤트×항목 선형 검색을 없앴다. Atom 제목 회귀 샘플을 `atom_title_handmade.xml`로 옮겼다.
 - 검토: 탐색 슬롯을 설계의 10·20·30위로 제한하고 40·50위 회귀 검사를 더했다. 학습 재생 중 항목별 특징을 한 번만 계산한다.
+
+## 2026-11-30
+
+### Android 전환: Rust JNI 연결
+- API·JNI 모듈과 cdylib을 연결하고 C ABI·헤더·iOS 앱·XCFramework 및 시뮬레이터 스크립트를 제거했다. JNI 호스트 검사와 경계 설계를 문서에 반영했다.
+- 확인: fmt --check·clippy -D warnings·워크스페이스 테스트 118개와 macOS JDK 21 JNI 호스트 검사를 통과했다. 주석과 외부 크레이트를 추가하지 않았다.
+- 남은 일: Linux에서 호스트 스크립트 실행을 확인한다. Android 앱과 CI 전환은 다른 작업자가 맡는다. xcrun이 샌드박스 캐시·파일 감시 경고를 출력하지만 검사는 통과했다.
+
+### Android 앱과 APK 스크립트
+- Java 프레임워크 API로 탭·검색·태그·카드 행동·설정·백그라운드 받기를 만들었다. 코어 호출은 단일 스레드로 줄 세우고 네트워크는 별도 스레드에서 받는다.
+- APK 빌드와 CI 전용 에뮬레이터 smoke 스크립트를 만들었다. PLAN.md 5장에 Android 화면과 실행 방식을 적었다.
+- 확인: Android SDK 36.1에서 build-apk.sh --check의 aapt2·javac·d8과 두 스크립트의 sh -n 검사를 통과했다. onBackPressed deprecated 경고 1개가 있다. 주석과 외부 라이브러리를 추가하지 않았다.
+- 남은 일: NDK 환경에서 두 ABI APK 빌드·서명을 확인하고 CI에서 today.png·open.png를 확인한다. 로컬 smoke는 실행하지 않았다.
+
+### 6단계 1부: Android 전환 (#7)
+- 전환: 무료 Apple ID 7일 재설치 제한과 웹 CORS 제약을 피하기 위해 iOS 앱에서 Android 앱(APK)으로 전환했다. iOS 앱과 C ABI·XCFramework·시뮬레이터 스크립트를 제거했다(iOS 앱은 `v0.5.0` 태그에 남아 있다).
+- 코어·JNI: `core/`를 `rlib`과 `cdylib`으로 빌드하고, 안전한 `core/src/api.rs`(연산 1~6)와 `core/src/jni.rs`(`Core.open/close/call`, 유일한 `unsafe`)로 바이트 배열(UTF-8 JSON)만 주고받는다.
+- 앱·빌드: Java와 Android 프레임워크 API(`HttpURLConnection`, `org.json`, `JobScheduler`)만으로 탭 5개·검색·떠오르는 키워드·카드·설정·백그라운드 받기를 구현하고 `scripts/build-apk.sh`, `scripts/jni-host-test.sh`, `scripts/android-smoke.sh`를 두었다.
+- 문서: `PLAN.md` 전체를 Android 전환·JNI 경계·APK 빌드·Release 서명 배포·6단계 완료 조건에 맞게 고쳤다.
+- 확인: 테스트 118개, JNI 호스트 테스트(macOS), build-apk --check 통과. NDK 빌드·서명·에뮬레이터는 CI에서 확인 예정.
+- 남은 일: CI 워크플로(`Android 빌드`, 태그별 Release 서명 APK)와 `AGENTS.md` 갱신, NDK 빌드·서명·에뮬레이터 화면 확인, 실제 폰 설치와 일주일 사용.
+
+- CI·배포: Android 빌드와 API 35 에뮬레이터 작업, Release 서명 APK 첨부를 구성했다. 릴리스 versionCode는 워크플로별 실행 번호 충돌을 피하도록 빌드 스크립트의 분 단위 시각을 쓴다. 키는 무시된 build/keys/와 GitHub Secrets에 보관한다.
