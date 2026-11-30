@@ -82,6 +82,7 @@
 - 남은 일: NDK 환경에서 두 ABI APK 빌드·서명을 확인하고 CI에서 today.png·open.png를 확인한다. 로컬 smoke는 실행하지 않았다.
 
 ### 6단계 1부: Android 전환 (#7)
+- 2026-11-30: 트렌드에서 메타데이터·카테고리 토큰을 제외하고 회귀 테스트를 추가했다. Rust·JNI·CI와 새 화면을 확인해 v0.6.1로 배포한다.
 - 전환: 무료 Apple ID 7일 재설치 제한과 웹 CORS 제약을 피하기 위해 iOS 앱에서 Android 앱(APK)으로 전환했다. iOS 앱과 C ABI·XCFramework·시뮬레이터 스크립트를 제거했다(iOS 앱은 `v0.5.0` 태그에 남아 있다).
 - 코어·JNI: `core/`를 `rlib`과 `cdylib`으로 빌드하고, 안전한 `core/src/api.rs`(연산 1~6)와 `core/src/jni.rs`(`Core.open/close/call`, 유일한 `unsafe`)로 바이트 배열(UTF-8 JSON)만 주고받는다.
 - 앱·빌드: Java와 Android 프레임워크 API(`HttpURLConnection`, `org.json`, `JobScheduler`)만으로 탭 5개·검색·떠오르는 키워드·카드·설정·백그라운드 받기를 구현하고 `scripts/build-apk.sh`, `scripts/jni-host-test.sh`, `scripts/android-smoke.sh`를 두었다.
