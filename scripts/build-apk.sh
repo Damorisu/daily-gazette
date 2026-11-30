@@ -70,7 +70,7 @@ for ABI in ${ABIS:-arm64-v8a x86_64}; do
     [ -x "$LINKER" ] || { echo "NDK 링커가 없습니다: $LINKER" >&2; exit 1; }
     TARGET_ENV=$(printf '%s' "$TARGET" | tr '-' '_')
     AR="$NDK/toolchains/llvm/prebuilt/$HOST/bin/llvm-ar"
-    (cd "$ROOT" && env "CC_$TARGET=$LINKER" "AR_$TARGET=$AR" "CC_$TARGET_ENV=$LINKER" "AR_$TARGET_ENV=$AR" "$LINKER_VAR=$LINKER" RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-z,max-page-size=16384" "$CARGO" build -p gazette-app --release --lib --target "$TARGET" --target-dir "$OUT/rust")
+    (cd "$ROOT" && env "CC_$TARGET=$LINKER" "AR_$TARGET=$AR" "CC_$TARGET_ENV=$LINKER" "AR_$TARGET_ENV=$AR" "$LINKER_VAR=$LINKER" RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-lc++_shared -C link-arg=-Wl,--no-undefined" "$CARGO" build -p gazette-app --release --lib --target "$TARGET" --target-dir "$OUT/rust")
     mkdir -p "$OUT/package/lib/$ABI"
     LIB="$OUT/rust/$TARGET/release/libgazette.so"
     cp "$LIB" "$OUT/package/lib/$ABI/"

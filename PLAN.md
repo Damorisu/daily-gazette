@@ -16,7 +16,7 @@ iOS에서 Android 앱(APK)으로 전환한 이유는 배포 제약 때문이다.
 구성은 이렇다.
 
 - `core/`는 외부 크레이트 없는 Rust 코어 라이브러리(`rlib`)로 수집 계획, 파싱, 알고리즘, 저장을 맡는다.
-- `app/`(패키지 `gazette-app`, 라이브러리 `gazette`)이 Android용 동적 라이브러리(`cdylib`, `libgazette.so`)로 빌드되어 Slint 화면(`NativeActivity`의 `android_main`), `ureq` 3 + `rustls` 병렬 받기, 프로세스 전역 엔진, 백업과 JNI 경계를 맡는다. 타깃은 `aarch64-linux-android`(`arm64-v8a`)와 `x86_64-linux-android`(`x86_64`)이며, NDK 링커·`llvm-ar`와 16KB 페이지 링크 옵션(`-Wl,-z,max-page-size=16384`)을 쓴다.
+- `app/`(패키지 `gazette-app`, 라이브러리 `gazette`)이 Android용 동적 라이브러리(`cdylib`, `libgazette.so`)로 빌드되어 Slint 화면(`NativeActivity`의 `android_main`), `ureq` 3 + `rustls` 병렬 받기, 프로세스 전역 엔진, 백업과 JNI 경계를 맡는다. 타깃은 `aarch64-linux-android`(`arm64-v8a`)와 `x86_64-linux-android`(`x86_64`)이며, NDK 링커·`llvm-ar`와 `libc++_shared.so` 명시 링크·동봉, 미해결 심볼 검사와 16KB 페이지 링크 옵션(`-Wl,-z,max-page-size=16384`)을 쓴다.
 - `android/`는 AndroidX·Gradle 없이 `NativeActivity` 매니페스트(`android.app.lib_name = gazette`, `hasCode="true"`)와 Android가 Java 클래스를 요구하는 최소 구성요소(`Native`, `RefreshJob`, `GazetteWidget`, `WidgetService`, `WidgetOpenActivity`, `BackupActivity`)만 둔다.
 - Mac에서 `cargo run -p gazette-app -- --data <폴더>`로 같은 Slint 화면을 데스크톱 창으로 미리 볼 수 있어 에뮬레이터보다 가볍다.
 - Java와 Rust 사이는 외부 바인딩 생성기 없이 `Native` 클래스의 정적 JNI 함수 5개(`feed`, `refresh`, `event`, `exportBackup`, `importBackup`)로 UTF-8 JSON 바이트 배열만 주고받는다. Rust에서 외부 브라우저 열기, 백업 화면 실행, 위젯 갱신, `RefreshJob` 예약도 JNI로 부른다.
