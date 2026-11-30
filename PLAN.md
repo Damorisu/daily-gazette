@@ -2,7 +2,7 @@
 
 논문, IT 뉴스, 허깅페이스 소식을 한곳에서 보는 Android 앱(APK)을 만든다. LLM은 쓰지 않는다. 수집, 중복 묶기, 관심도, 순위는 직접 구현한 알고리즘으로 한다.
 
-- 이전 계획(EPUB을 만들어 이북 리더기로 발송)은 접었다. 필요해지면 7단계에서 "EPUB으로 내보내기"로 다시 판단한다.
+- 이전 계획(EPUB을 만들어 이북 리더기로 발송)은 접었고 7단계에서도 EPUB 내보내기는 하지 않는다.
 
 ## 0. Android 전환과 Rust 구성
 
@@ -10,57 +10,75 @@ iOS에서 Android 앱(APK)으로 전환한 이유는 배포 제약 때문이다.
 
 - iOS는 무료 Apple 계정이면 7일마다 다시 설치해야 하고, 기한 없이 쓰려면 유료 개발자 계정(연 $99)이 필요하다.
 - 웹 앱은 arXiv·GeekNews·Hugging Face 블로그가 브라우저 직접 요청(CORS)을 막아 별도 서버가 필요하다.
-- Android는 직접 만든 키로 서명한 APK를 기한 없이 설치할 수 있다. iOS 앱은 태그 `v0.5.0`에 남아 있다.
+- Android는 직접 만든 키로 서명한 APK를 기한 없이 설치할 수 있다.
+- 사용자 요청("안드로이드도 가능하면 Rust로 바꾸고 Swift는 아예 없애라")에 따라 Swift 코드는 저장소에 남기지 않았고(iOS 앱은 `v0.5.0` 태그에만 보관), 초기 Java Android 화면(`v0.6.0`·`v0.6.1`)도 Rust(Slint) 화면과 Rust(`ureq`) 받기로 바꿨다.
 
 구성은 이렇다.
 
-- Rust 코어(`core/`)를 Android용 동적 라이브러리(`cdylib`, `libgazette_core.so`)로 빌드한다. 타깃은 `aarch64-linux-android`(`arm64-v8a`)와 `x86_64-linux-android`(`x86_64`)이며, NDK 링커와 16KB 페이지 링크 옵션(`-Wl,-z,max-page-size=16384`)을 쓴다.
-- 앱(`android/`)은 Java와 Android 프레임워크 API만으로 얇게 만든다. AndroidX와 Gradle은 쓰지 않는다. 수집 계획, 파싱, 알고리즘, 저장은 Rust가 맡고, 화면·네트워크·백그라운드 갱신은 Android 앱이 맡는다.
-- Java와 Rust 사이는 외부 바인딩 생성기 없이 JNI 함수 3개(`Core.open/close/call`)로 바이트 배열(UTF-8 JSON)만 주고받는다.
-- 빌드 스크립트 `scripts/build-apk.sh`가 Rust 크로스 빌드부터 `aapt2` → `javac` → `d8` → `zipalign -P 16` → `apksigner`까지 한 번에 묶어 APK를 만든다. `--check` 옵션은 NDK 없이 Java·리소스·DEX만 검사한다.
-- 배포는 GitHub Actions가 맡는다. PR마다 APK를 만들어 에뮬레이터로 실행하고 화면을 남긴다. 태그마다 GitHub Secrets의 같은 키로 서명한 APK를 GitHub Release에 붙인다. 같은 키와 더 큰 `versionCode`로 덮어 설치하면 앱 데이터가 유지된다. 폰에서는 Release에서 APK를 받아 설치하거나 Obtainium(PAT로 비공개 저장소 지원)으로 자동 업데이트한다.
+- `core/`는 외부 크레이트 없는 Rust 코어 라이브러리(`rlib`)로 수집 계획, 파싱, 알고리즘, 저장을 맡는다.
+- `app/`(패키지 `gazette-app`, 라이브러리 `gazette`)이 Android용 동적 라이브러리(`cdylib`, `libgazette.so`)로 빌드되어 Slint 화면(`NativeActivity`의 `android_main`), `ureq` 3 + `rustls` 병렬 받기, 프로세스 전역 엔진, 백업과 JNI 경계를 맡는다. 타깃은 `aarch64-linux-android`(`arm64-v8a`)와 `x86_64-linux-android`(`x86_64`)이며, NDK 링커·`llvm-ar`와 16KB 페이지 링크 옵션(`-Wl,-z,max-page-size=16384`)을 쓴다.
+- `android/`는 AndroidX·Gradle 없이 `NativeActivity` 매니페스트(`android.app.lib_name = gazette`, `hasCode="true"`)와 Android가 Java 클래스를 요구하는 최소 구성요소(`Native`, `RefreshJob`, `GazetteWidget`, `WidgetService`, `WidgetOpenActivity`, `BackupActivity`)만 둔다.
+- Mac에서 `cargo run -p gazette-app -- --data <폴더>`로 같은 Slint 화면을 데스크톱 창으로 미리 볼 수 있어 에뮬레이터보다 가볍다.
+- Java와 Rust 사이는 외부 바인딩 생성기 없이 `Native` 클래스의 정적 JNI 함수 5개(`feed`, `refresh`, `event`, `exportBackup`, `importBackup`)로 UTF-8 JSON 바이트 배열만 주고받는다. Rust에서 외부 브라우저 열기, 백업 화면 실행, 위젯 갱신, `RefreshJob` 예약도 JNI로 부른다.
+- 빌드 스크립트 `scripts/build-apk.sh`가 `gazette-app` 크로스 빌드부터 `aapt2` → `javac` → `d8` → `zipalign -P 16` → `apksigner`까지 한 번에 묶어 APK를 만든다. `--check` 옵션은 NDK 없이 Java·리소스·DEX만 검사한다. Slint Android Java 도우미는 빌드 스크립트가 내장하므로 Gradle이나 `cargo-apk` 없이 `.so`만으로 APK를 구성한다.
+- 배포는 GitHub Actions가 맡는다. PR마다 APK를 만들어 에뮬레이터로 실행하고 화면과 로그를 남긴다. 태그마다 GitHub Secrets의 같은 키로 서명한 APK를 GitHub Release에 붙인다. 같은 키와 더 큰 `versionCode`로 덮어 설치하면 앱 데이터가 유지되고, 키를 잃어 다시 설치할 때는 설정의 백업 내보내기·가져오기로 데이터를 보존한다. 폰에서는 Release에서 APK를 받아 설치하거나 Obtainium(PAT로 비공개 저장소 지원)으로 자동 업데이트한다.
 
 ## 1. 구조
 
 ```
-Android 앱(Java) ─ 화면, HttpURLConnection 받기, JobScheduler 갱신, 외부 브라우저
-   │  JNI (UTF-8 JSON 바이트 배열)
-Rust 코어 ─ 받을 주소 계획 → 응답 파싱 → 정규화 → 중복 묶기 → 점수 → 순위 → 저장·검색
+Android 연결(작은 Java) ─ NativeActivity 매니페스트, RefreshJob, GazetteWidget·WidgetService·WidgetOpenActivity, BackupActivity
+   │  JNI (Native.* ↔ app/src/android.rs, UTF-8 JSON 바이트 배열)
+Rust 앱(app/, libgazette.so) ─ Slint 화면, ureq+rustls 병렬 받기, 프로세스 전역 엔진, 백업, 데스크톱 창
+   │  Rust 직접 호출(rlib)
+Rust 코어(core/) ─ 받을 주소 계획 → 응답 파싱 → 정규화 → 중복 묶기 → 점수 → 순위 → 저장·검색
    │
-Mac CLI ─ 같은 코어로 터미널에서 받기·순위 확인·가중치 조정
+Mac CLI(cli/) ─ 같은 코어 + curl로 터미널에서 받기·순위 확인·가중치 조정
 ```
 
-- 네트워크 요청은 Android 앱의 `HttpURLConnection`이 별도 스레드에서 한다. Rust가 받을 주소 목록을 내주면 앱이 받아서 응답 바이트를 Rust에 넘긴다. 그래서 Rust 코어에는 HTTP·TLS 의존성이 없다.
-- 코어는 "바이트를 받아 데이터를 내놓는" 함수들이라 Mac·Linux에서 고정 샘플로 테스트할 수 있다.
-- Mac CLI(`gazette-cli`)는 macOS에 들어 있는 `curl`을 하위 프로세스로 불러 받는다. 기본 설정과 URL 글로빙을 끄고 HTTP·HTTPS 요청과 리다이렉트만 허용한다. 응답은 배타 생성한 전용 임시 디렉터리에 받는다. 알고리즘은 앱 없이 터미널에서 다듬는다.
-- 글을 열 때는 외부 브라우저(`ACTION_VIEW`)로 연다. 앱 안의 본문 표시에는 별도 추출이 필요 없다. 핵심 문장에는 소스가 제공한 초록·피드 텍스트만 쓴다. 논문은 arXiv 초록 페이지와 PDF 링크를 함께 제공한다.
+- 네트워크 요청은 앱(`app/src/engine.rs`)의 `ureq` 3 + `rustls`가 백그라운드 스레드에서 소스별로 병렬 실행한다. 코어(`core/`)가 받을 주소 목록을 내주면 앱이 받아 응답 바이트를 코어에 넘긴다. 그래서 코어에는 HTTP·TLS 의존성이 없다.
+- 코어는 "바이트를 받아 데이터를 내놓는" 순수 라이브러리(`rlib`)라 Mac·Linux에서 고정 샘플로 테스트할 수 있다.
+- 같은 `app/` 크레이트를 Android에서는 `NativeActivity`의 `android_main`으로, Mac에서는 `cargo run -p gazette-app -- --data <폴더>`로 데스크톱 창에서 실행한다.
+- Mac CLI(`gazette-cli`)는 외부 크레이트 없이 macOS의 `curl`을 하위 프로세스로 불러 받는다. 기본 설정과 URL 글로빙을 끄고 HTTP·HTTPS 요청과 리다이렉트만 허용한다. 응답은 배타 생성한 전용 임시 디렉터리에 받는다. 알고리즘은 앱 없이 터미널에서 다듬는다.
+- 글을 열 때는 Android에서 JNI로 `Intent(ACTION_VIEW)`를 보내 외부 브라우저로 열고(데스크톱에서는 `open`·`xdg-open`), 앱 안의 본문 표시에는 별도 추출을 두지 않는다. 핵심 문장에는 소스가 제공한 초록·피드 텍스트만 쓴다. 논문은 arXiv 초록 페이지와 PDF 링크를 함께 제공한다.
 
-JNI 경계(Java 선언 `android/java/io/github/damorisu/gazette/Core.java`, 안전한 디스패치 `core/src/api.rs`, JNI 진입점 `core/src/jni.rs`):
+프로세스 전역 엔진과 JNI 경계(Java 선언 `android/java/io/github/damorisu/gazette/Native.java`, JNI 구현 `app/src/android.rs`, 안전한 연산 디스패치 `core/src/api.rs`):
 
 ```java
-static native long open(byte[] directory);
-static native void close(long handle);
-static native byte[] call(long handle, int op, byte[] argument, byte[] body, long now, boolean flag);
+static native byte[] feed(byte[] dataDir, byte[] queryJson);
+static native byte[] refresh(byte[] dataDir, boolean force);
+static native byte[] event(byte[] dataDir, byte[] eventJson);
+static native byte[] exportBackup(byte[] dataDir);
+static native byte[] importBackup(byte[] dataDir, byte[] backupJson);
 ```
 
-- 코어는 `rlib`과 `cdylib`으로 빌드한다. Java와 Rust는 `Core.open`, `Core.close`, `Core.call` 세 함수로 바이트 배열(UTF-8 JSON)만 주고받는다.
-- 디스패치는 안전한 `core/src/api.rs`에 둔다. 연산 코드는 `1` 받기 계획, `2` 응답 반영(보존 기간 정리 포함), `3` 피드, `4` 이벤트, `5` 설정 읽기, `6` 설정 쓰기다.
-- `unsafe`는 `core/src/jni.rs`에만 둔다. 외부 크레이트 없이 `JNIEnv` 함수표를 직접 부르며, 함수표 인덱스(`ExceptionClear` 17, `GetArrayLength` 171, `NewByteArray` 176, `GetByteArrayRegion` 200, `SetByteArrayRegion` 208, `ExceptionCheck` 228)는 JDK `jni.h`에서 확인했다.
-- `Core.open`은 실패하면 `0`을 돌려준다. 시각(`now`)은 호출하는 쪽이 넘겨 테스트에서 고정할 수 있게 한다.
-- 피드 질의(연산 3): `{tab: today|papers|models|news|saved, search?, tag?, limit?}`(비우면 기본값, limit 1~200, 기본 50). 뉴스 탭에는 블로그 글도 들어간다. 응답: `{tab, count, items: [카드], trending?: [{term, count, z}]}`. 오늘 탭에서 검색·태그가 없을 때만 떠오르는 키워드를 최대 8개 넣는다. 카드: `{id, kind, title, url, sources, published, signals: [{label, value}], tags, key_sentence, story_size, links, saved, exploration}`.
-- 이벤트(연산 4): `{item_id, action: impression|open|save|unsave|hide|unhide|more|less, at?}`. 응답 `{recorded}`. 노출은 항목마다 하루 한 번만 기록한다.
-- 설정(연산 5·6): 연산 5는 `config.json`과 같은 꼴을 돌려주고, 연산 6은 빠진 값을 기본값으로 채워 저장한 뒤 저장된 설정을 돌려준다.
+- `app/`은 `rlib`과 `cdylib`(`libgazette.so`)으로 빌드해 `android_main`과 위 `Native` JNI 함수를 함께 내보낸다. `NativeActivity`와 백그라운드 `RefreshJob`·위젯·백업 액티비티가 같은 `.so`를 공유하며, `android_main`이 실행되지 않은 프로세스 상태에서도 JNI가 동작한다.
+- `dataDir`은 `Context.getFilesDir()`의 절대 경로이며 Rust의 `AndroidApp::internal_data_path()`와 같다. Rust는 프로세스 전역 엔진(`OnceLock<Arc<Engine>>`) 하나를 `dataDir`로 열어 화면과 JNI가 `Mutex<Option<Core>>`로 함께 쓴다. 같은 폴더를 두 `Core`가 동시에 열지 않는다.
+- Java → Rust 계약(모든 문자열은 UTF-8 `byte[]`, 오류는 항상 `{"error":"..."}`):
+  - `feed(dataDir, queryJson)`: 위젯용 피드 JSON(예: `{"tab":"today","limit":8}`).
+  - `refresh(dataDir, force)`: 블로킹 받기 후 `{"failures":[...]}` 반환, 완료 시 위젯 갱신 호출. 백그라운드 스레드에서 부른다.
+  - `event(dataDir, eventJson)`: 행동 기록 후 `{"recorded":bool}` 반환.
+  - `exportBackup(dataDir)`: 백업 JSON(`{"version":1,"config":...,"events":"<jsonl>","saved_items":"<jsonl>"}`) 반환.
+  - `importBackup(dataDir, backupJson)`: 형식 검증 뒤 같은 잠금 안에서 코어를 닫고 파일을 교체해 다시 열어 `{"ok":true}` 또는 오류 반환. 실패하면 이전 파일로 복구한다.
+- Rust → Java 호출(`app/src/android.rs`에 보관한 `AndroidApp`의 `JavaVM`과 `Activity` 사용):
+  - 시작 시 `RefreshJob.schedule(Context)` 호출로 3시간 주기 백그라운드 받기를 등록한다.
+  - 링크 열기는 `Intent(ACTION_VIEW)`로 외부 브라우저를 연다.
+  - 백업은 `BackupActivity`를 extra `mode`=`export`|`import`로 시작한다.
+  - 받기 완료 시 `GazetteWidget.updateAll(Context)` 정적 메서드를 불러 위젯을 갱신한다.
+- 코어 디스패치(`core/src/api.rs`)는 연산 1~6(1 받기 계획, 2 응답 반영·보존 기간 정리, 3 피드, 4 이벤트, 5 설정 읽기, 6 설정 쓰기)을 유지한다.
+  - 피드 질의(연산 3): `{tab: today|papers|models|news|saved, search?, tag?, limit?}`(비우면 기본값, limit 1~200, 기본 50). 뉴스 탭에는 블로그 글도 들어간다. 응답: `{tab, count, items: [카드], trending?: [{term, count, z}]}`. 오늘 탭에서 검색·태그가 없을 때만 떠오르는 키워드를 최대 8개 넣는다. 카드: `{id, kind, title, url, sources, published, signals: [{label, value}], tags, key_sentence, story_size, links, saved, exploration}`.
+  - 이벤트(연산 4): `{item_id, action: impression|open|save|unsave|hide|unhide|more|less, at?}`. 응답 `{recorded}`. 노출은 항목마다 하루 한 번만 기록한다.
+  - 설정(연산 5·6): 연산 5는 `config.json`과 같은 꼴을 돌려주고, 연산 6은 빠진 값을 기본값으로 채워 저장한 뒤 저장된 설정을 돌려준다.
 
 안전 계약:
-- 주석 규칙 때문에 코드에는 `# Safety` 문서를 두지 않고 `core/src/jni.rs`에서만 clippy의 `missing_safety_doc`을 끈다.
+- `unsafe`는 `app/src/android.rs`에만 둔다. 외부 JNI 크레이트 없이 `JNIEnv`·`JavaVM` 함수표를 직접 부른다. 주석 규칙 때문에 코드에는 `# Safety` 문서를 두지 않고 `app/src/android.rs`에서만 clippy의 `missing_safety_doc`을 끈다.
 - 인자로 받은 바이트 배열은 호출하는 동안 Rust가 복사해 읽고 보관하지 않는다. 응답은 새 `byte[]`로 돌려준다.
-- 실패는 `{"error": "..."}` JSON으로 돌려준다. `core/src/api.rs`가 `catch_unwind`로 panic을 잡아 오류로 바꾸므로 panic이 JNI 경계를 넘어가지 않는다. JNI 호출 중 Java 예외가 생기면 확인한 뒤 지운다.
-- 핸들은 동시에 한 호출만 받는다. 호출자는 핸들별 호출을 직렬화하고(`Gazette`의 단일 코어 스레드), 진행 중인 호출과 받기가 모두 끝난 뒤 `Core.close`를 한 번만 부른다. 갱신이 진행 중이면 새 갱신 요청은 완료 대기 목록에만 붙인다.
+- 실패는 `{"error": "..."}` JSON으로 돌려준다. `app/src/android.rs`와 `core/src/api.rs`가 `catch_unwind`로 panic을 잡아 오류로 바꾸므로 panic이 JNI 경계를 넘어가지 않는다. JNI 호출 중 Java 예외가 생기면 확인한 뒤 지운다.
+- 엔진의 `core` 잠금과 `refresh` 잠금으로 동시 갱신과 백업 파일 교체를 직렬화한다.
 
 받기 계약:
-- 요청(연산 1, `flag`는 강제 갱신 여부): `{requests: [{id, url, headers, timeout_ms}]}`. `headers`에는 지난번 응답의 `ETag`·`Last-Modified`로 만든 조건부 요청 헤더가 들어간다. 여러 페이지가 필요하면 다음 페이지는 응답 반영 뒤 다음 받기 계획에서 나온다. 한 회차에서 같은 요청 id·URL은 다시 받지 않아 전송 실패는 다음 회차로 미룬다.
-- 응답(연산 2, `argument`): `{request_id, status, final_url, headers}`. status 0은 전송 오류·취소이고 그 소스는 다음 회차에 다시 받는다. 304는 변화 없음이다.
-- `body`는 `HttpURLConnection`이 압축을 푼 바이트다. UTF-8만 받는다. 다른 인코딩이면 그 소스를 오류로 기록한다. EUC-KR 소스가 생기면 그때 `encoding_rs`를 판단한다.
+- 계획(`Core::fetch_plan`): `Request { id, url, headers, timeout_ms }`. `headers`에는 `User-Agent`와 지난번 응답의 `ETag`·`Last-Modified`로 만든 조건부 요청 헤더가 들어간다(강제 갱신 시 제외).
+- 전송(`app/src/engine.rs`): `ureq` 3 + `rustls`(ring, `webpki-roots`)로 소스별 스레드에서 병렬 요청한다. 응답 본문은 최대 16MB까지 읽고, 전송 오류·시간 초과는 `status = 0`으로 넘겨 다음 회차에 다시 받는다. 304는 변화 없음이다.
+- 반영(`Core::ingest` + `Core::prune`): UTF-8만 받으며 다른 인코딩이면 그 소스를 오류로 기록한다. EUC-KR 소스가 생기면 그때 `encoding_rs`를 판단한다. 모든 응답 반영 뒤 보존 기간 정리를 실행한다.
 
 ## 2. 소스
 
@@ -142,8 +160,9 @@ static native byte[] call(long handle, int op, byte[] argument, byte[] body, lon
   - 문장 사이 TF-IDF 코사인으로 그래프를 만들고 PageRank(d=0.85)를 돌린다. 다른 문장과 이어지지 않은 문장은 기본값 `(1−d)/N`만 받는다.
   - 문장이 3개 미만이면 첫 문장을 쓴다.
 - 태그: 항목마다 TF-IDF 상위 3~5개 단어를 태그로 붙인다. 두 항목 이상에 나온 단어만 쓰고(태그를 눌렀을 때 목록이 하나뿐이면 쓸모가 없다), 제목에 든 단어는 무게를 두 배로 한다. 태그를 누르면 같은 태그의 목록이 나온다.
-- 트렌드는 제목·본문의 Word 토큰만 세며 메타데이터, 영문 소문자 2자 이상 + 점 + 소문자 2자인 카테고리 꼴, 2자 이하 영문 토큰(ai 제외)을 뺀다.
+- 트렌드는 제목의 Word 토큰만 세며 메타데이터, 영문 소문자 2자 이상 + 점 + 소문자 2자인 카테고리 꼴, 2자 이하 영문 토큰(ai 제외)을 뺀다.
 - 떠오르는 키워드: Word 토큰마다 게시 시각의 UTC 날짜별로 그 토큰이 든 항목 수를 센다. 중복 토큰과 미래 게시물은 세지 않는다. 오늘은 now 이전 24시간이며, 비교 기준은 그 구간 시작일 전의 온전한 UTC 14일 평균이다.
+  - 비교 기준 14일 중 항목이 있는 UTC 날짜가 3일 미만이면 빈 배열을 반환한다. 본문과 카테고리는 세지 않는다.
   - `z = (최근 24시간 수 − 지난 14일 하루 평균) / √(지난 14일 하루 평균 + 1)`로 계산한다(포아송 근사라 분산 0 문제가 없다).
   - 최근 24시간에 3개 이상 나온 토큰 중 z가 큰 순서로 보여 준다.
 
@@ -162,61 +181,66 @@ static native byte[] call(long handle, int op, byte[] argument, byte[] body, lon
 
 ## 5. 앱 화면
 
-- 대상: Android API 26 이상, 한국어 화면. Java와 Android 프레임워크 API만 쓰며 JSON은 `org.json`을 쓴다(AndroidX·Gradle 없음). API 29 이상은 시스템의 `DeviceDefault.DayNight`에 `windowActionBar=false`와 `windowNoTitle=true`를 적용한다(SDK에 `DayNight.NoActionBar` 스타일은 없다).
-- 실행 구조: 코어 호출은 단일 스레드(`ExecutorService`)로 줄 세우고, 네트워크는 별도 스레드 풀에서 `HttpURLConnection`으로 받는다.
+- 대상: Android API 26 이상, 한국어 Slint 화면(`app/src/ui/main.slint`). Android에서는 `NativeActivity`로 Rust 앱을 실행하고 Java는 작업 예약·위젯·백업만 연결한다(AndroidX·Gradle 없음). Mac에서는 `cargo run -p gazette-app -- --data <폴더>`로 같은 화면을 데스크톱 창으로 미리 본다(`--smoke`는 3초 뒤 종료).
+- 실행 구조: 앱의 프로세스 전역 엔진이 `Mutex`로 코어를 공유한다. 피드 계산과 `ureq` 병렬 받기는 백그라운드 스레드에서 실행하고 Slint 이벤트 루프에서 화면만 갱신한다. 받기는 계획·병렬 전송·반영·보존 기간 정리 순서다. 백업 가져오기는 같은 잠금 안에서 코어를 닫고 파일을 교체한 뒤 다시 연다.
 - 아래 탭 5개: 오늘(전체 순위) · 논문 · 모델 · 뉴스 · 저장함.
-- 검색과 트렌드: 위 도구줄에 검색창(`SearchView`), 새로고침, 설정 버튼을 둔다. 오늘 탭에서는 떠오르는 키워드 칩이 가로로 나오며 누르면 그 키워드로 검색한다.
-- 카드: 종류(`논문`·`모델`·`스페이스`·`뉴스`·`글`), 출처·시간, 제목(저장 시 `★`), 핵심 문장, 신호(upvotes·points 등), "같은 소식 n곳", 탐색 표시, 태그 칩. 태그를 누르면 같은 태그 목록으로 걸러 본다.
-- 동작: 카드를 누르면 외부 브라우저로 원문을 열고 열기 이벤트를 기록한다. 길게 누르면 팝업 메뉴에서 저장(또는 저장 취소), "이런 것 더", "이런 것 덜", 숨기기, 항목 링크를 고른다.
-- 설정 화면: 관심 키워드, arXiv 카테고리, 소스 스위치(허깅페이스 논문·모델·스페이스, Hacker News), RSS·Atom 피드 편집, 지금 모두 새로 받기.
-- 갱신: 앱으로 돌아올 때 마지막 받기 이후 30분이 지났으면 받고, 새로고침 버튼으로도 받는다. `JobScheduler`(`RefreshJob`)로 네트워크가 연결된 상태에서 3시간마다 영속 백그라운드 받기를 등록한다.
+- 검색과 트렌드: 위 도구줄에 검색창, 설정/목록 전환, 새로고침 버튼을 둔다. 오늘 탭에서는 떠오르는 키워드 칩이 가로로 나오며(제목 기준·비교 기간 기록 3일 이상일 때만) 누르면 그 키워드로 검색한다.
+- 카드(`ListView`): 종류(`논문`·`모델`·`스페이스`·`뉴스`·`글`), 출처·시간, 제목(저장 시 `★`), 핵심 문장, 신호(upvotes·points 등), "같은 소식 n곳", 탐색 표시, 태그 칩. 태그를 누르면 같은 태그 목록으로 걸러 본다.
+- 동작: 카드를 누르면 외부 브라우저로 원문을 열고 열기 이벤트를 기록한다. 길게 누르면(`ContextMenuArea`) 팝업 메뉴에서 저장(또는 저장 취소), "이런 것 더", "이런 것 덜", 숨기기, 항목 링크를 고른다.
+- 설정 화면: 밤 모드, 관심 키워드, arXiv 카테고리, 소스 스위치(허깅페이스 논문·모델·스페이스, Hacker News), RSS·Atom 피드 편집, 백업 내보내기·가져오기(Android는 `BackupActivity`의 SAF 파일 선택기, 데스크톱은 데이터 폴더의 `backup.json`), 지금 모두 새로 받기, `AboutSlint`(Slint Royalty-free 2.0 표시).
+- 홈 화면 위젯(`GazetteWidget`·`WidgetService`·`WidgetOpenActivity`): 오늘 상위 8개 항목을 홈 화면에 보여 준다. 항목을 누르면 외부 브라우저로 원문을 열고 `Native.event`로 열기 이벤트를 기록한다. 제목을 누르면 앱을 연다. 앱·백그라운드 받기와 백업 복원 뒤 위젯을 갱신한다.
+- 갱신: 앱을 열거나 백그라운드에서 돌아올 때(`MainEvent::Resume`) 피드·설정을 다시 불러오고 마지막 받기 이후 30분이 지났으면 갱신한다. 새로고침 버튼으로도 받는다. `JobScheduler`(`RefreshJob`)로 네트워크가 연결된 상태에서 3시간마다 영속 백그라운드 받기를 등록한다.
 
 ## 6. 디렉터리 구조
 
 ```
 daily-gazette/
-├── Cargo.toml                 워크스페이스
-├── core/                      Rust 코어 (rlib + cdylib)
+├── Cargo.toml                 워크스페이스(기본 멤버: core, cli)
+├── core/                      Rust 코어 (rlib, 외부 크레이트 없음)
 │   ├── tests/                 고정 샘플·알고리즘 통합 테스트
 │   │   ├── common/mod.rs
 │   │   └── {sources,text,rank,learn}.rs
 │   └── src/
 │       ├── lib.rs             Core: 받기 계획, 응답 반영, 피드, 저장
 │       ├── api.rs             안전한 연산 1~6 JSON 디스패치
-│       ├── jni.rs             JNI 경계 (Core.open/close/call, 유일한 unsafe)
 │       ├── json.rs, xml.rs, html.rs, url.rs, time.rs
 │       ├── item.rs, config.rs, events.rs, feed.rs, store.rs
 │       ├── sources/{mod,arxiv,feed,hf,hn}.rs
 │       ├── text/{mod,token,minhash,tfidf,bm25,textrank,trend}.rs
 │       └── rank/{mod,learn,popularity,mmr}.rs
-├── cli/                       Mac용 CLI (curl로 받기)
-├── android/                   Android 앱 (Java, AndroidX·Gradle 없음)
+├── cli/                       Mac용 CLI (curl로 받기, 외부 크레이트 없음)
+├── app/                       Rust 앱 (gazette-app → libgazette.so, rlib·cdylib)
+│   └── src/                   lib.rs, engine.rs, ui.rs, ui/main.slint, android.rs(JNI·유일한 unsafe), main.rs
+├── android/                   Android 연결 (NativeActivity + 최소 Java, AndroidX·Gradle 없음)
 │   ├── AndroidManifest.xml
 │   ├── java/io/github/damorisu/gazette/
-│   │   ├── Core.java          JNI 선언과 연산 코드
-│   │   ├── Gazette.java       단일 코어 스레드·HttpURLConnection 받기
-│   │   ├── MainActivity.java  탭·검색·트렌드 칩·목록
-│   │   ├── CardAdapter.java   카드·태그·길게 누르기 메뉴·외부 브라우저
-│   │   ├── SettingsActivity.java
-│   │   └── RefreshJob.java    JobScheduler 3시간 주기 받기
-│   ├── hosttest/              Mac·Linux JVM JNI 테스트
-│   └── res/                   아이콘·문자열·테마 리소스
+│   │   ├── Native.java        앱 JNI 선언
+│   │   ├── RefreshJob.java    JobScheduler 3시간 주기 영속 받기
+│   │   ├── GazetteWidget.java, WidgetService.java, WidgetOpenActivity.java
+│   │   └── BackupActivity.java SAF 백업 내보내기·가져오기
+│   ├── hosttest/              호스트 JVM JNI 테스트
+│   └── res/                   아이콘·문자열·테마·위젯 레이아웃 리소스
 ├── scripts/
 │   ├── build-apk.sh           NDK 크로스 빌드·패키징·정렬·서명(--check 지원)
 │   ├── jni-host-test.sh       호스트 JVM JNI 실행 검사
-│   └── android-smoke.sh       CI 전용 에뮬레이터 실행·화면 저장
+│   └── android-smoke.sh       CI 전용 에뮬레이터 실행·화면·로그 저장
 ├── .github/                   CI, PR·이슈 템플릿, Dependabot
 └── tests/fixtures/            소스별 응답 샘플
 ```
 
 ## 7. 의존성
 
-외부 크레이트와 외부 Java·Android 라이브러리는 쓰지 않는다.
+`core`와 `cli`는 외부 크레이트 없이 유지한다. `app`(`gazette-app`)의 직접 의존성 예외는 다음과 같다.
 
-- 네트워크를 Android의 `HttpURLConnection`에 맡겨서 `ureq`·`rustls`가 없다. 원문 표시는 외부 브라우저에 맡겨서 `scraper`도 없다.
-- 피드 XML도 직접 파싱한다. 필요한 것은 요소·속성·텍스트·CDATA·주석·처리 명령, XML 기본 엔티티와 숫자 참조, 네임스페이스 해석이다. 피드는 1 MB 이하라 트리로 한 번에 읽는다. 닫는 태그가 어긋나면 가장 가까운 같은 이름의 열린 요소까지 닫는다. UTF-8이 아닌 인코딩 선언과 128단계를 넘는 중첩은 오류로 본다. 처음에는 `quick-xml`을 쓰려 했지만, 이 범위는 직접 만들 수 있어 뺐다.
-- Android 쪽은 Android 프레임워크 API와 내장 라이브러리(`org.json`, `HttpURLConnection`, `JobScheduler`)만 쓴다. AndroidX와 Gradle은 쓰지 않는다. 화면이 단순한 목록·검색·설정뿐이라 프레임워크 위젯으로 충분하며, Gradle과 AndroidX를 들이면 빌드 래퍼·외부 저장소·전이 의존성이 크게 늘기 때문이다. 대신 SDK 도구(`aapt2`·`javac`·`d8`·`zipalign`·`apksigner`)를 `scripts/build-apk.sh`로 직접 부른다(v0.5.0까지의 iOS 앱도 시스템 프레임워크만 썼다).
-- 직접 만드는 것: JSON, XML, 날짜 파싱, HTML 태그 제거, URL 정규화, 토큰화·어간, MinHash·LSH, TF-IDF, BM25, TextRank, 로지스틱 회귀, MMR, 트렌드 z-점수, 역색인, 저장 형식, JNI 바인딩(`core/src/jni.rs`), APK 빌드·호스트 테스트·에뮬레이터 스크립트.
+| 크레이트 | 범위 | 직접 만들기 어려운 이유 |
+|---|---|---|
+| slint 1.19.x | 앱 화면 | 글꼴 렌더링·입력·IME·Android 액티비티 연결을 직접 만들기 어렵다. Android는 `backend-android-activity-06`과 `renderer-femtovg`(추가 `.so` 없음, Skia 회피), 데스크톱은 기본 winit 백엔드를 쓴다. |
+| ureq 3 (`rustls`) | 앱 받기 | TLS를 직접 구현할 수 없다. 암호 제공자로 `ring`(NDK `clang`·`llvm-ar`로 빌드, CMake 필요한 `aws-lc-rs` 회피), 루트 인증서로 `webpki-roots`(Java 없이 동작)를 쓴다. |
+
+- Slint는 Royalty-free 2.0으로 사용하며 설정 화면에 `AboutSlint`를 표시한다.
+- 추가 직접 의존성은 없다. JNI 함수표는 `app/src/android.rs`에서 직접 호출한다. JSON·XML·텍스트 분석·순위·저장은 코어의 구현을 쓴다.
+- Java 연결은 AndroidX·Gradle 없이 Android 프레임워크 API(`JobScheduler`, `AppWidgetProvider`, `RemoteViewsService`, SAF)와 내장 `org.json`만 쓴다. APK는 기존 SDK 도구 스크립트로 만든다.
+- 기본 워크스페이스 멤버는 `core`·`cli`다. Mac에서 앱을 포함한 전체 fmt·clippy·test와 데스크톱 창 미리보기(`--smoke` 포함)를 확인한다.
 
 ## 8. 단계별 진행
 
@@ -228,16 +252,16 @@ daily-gazette/
 | 1 | 수집: 소스 파서, 정규화, 저장, `gazette-cli fetch` | 소스별 고정 샘플 테스트 통과, 실제로 받은 항목이 터미널에 나온다 |
 | 2 | 텍스트: 토큰화, TF-IDF, 중복 묶기, BM25 검색, TextRank, 태그 | 고정 데이터에서 같은 논문이 한 묶음이 되고, 검색 결과가 기대한 순서로 나온다 |
 | 3 | 순위: 인기 백분위, 신선도, 키워드 관심도, MMR, `gazette-cli rank` | 상위 10개에 같은 출처가 5개를 넘지 않고 같은 소식 묶음이 두 번 나오지 않는다. 실제 데이터로 뽑은 오늘 목록을 직접 보고 납득한다(가중치 조정). |
-| 4 | iOS 앱(완료, 6단계에서 Android 앱으로 대체, `v0.5.0` 태그에 보관) | 시뮬레이터에서 오늘 목록이 뜨고 글이 열린다(완료) |
+| 4 | iOS 앱(완료, 6단계에서 Android 앱으로 대체하며 Swift 제거, `v0.5.0` 태그에 보관) | 시뮬레이터에서 오늘 목록이 뜨고 글이 열린다(완료) |
 | 5 | 학습: 로지스틱 회귀, 즉시 반영, 탐색 슬롯, 떠오르는 키워드, `gazette-cli eval` | 합성 데이터에서 한 주제를 세 번 숨기면 그 주제 항목들의 평균 순위가 내려가는 것을 테스트로 확인한다 |
-| 6 | Android 앱과 실기기: JNI 경계, Java 앱, APK 빌드·서명·에뮬레이터, 백그라운드 갱신, 다듬기 | CI 에뮬레이터에서 오늘 목록이 뜨고 글이 열림, 실제 폰에 설치해 일주일 사용 |
-| 7 | 선택: 위젯, iCloud 동기화, Mac 앱, EPUB 내보내기 | 6단계 사용 경험으로 정한다 |
+| 6 | Android 앱과 실기기: 1부(Java 앱·APK 빌드·서명·에뮬레이터, `v0.6.0`·`v0.6.1`), 2부(Rust Slint 화면·`ureq` 받기·최소 Java 연결·Mac 데스크톱 미리보기) | CI 에뮬레이터 실행 확인, 실제 폰에 설치해 일주일 사용(남은 일: 사용자 실기기 설치·사용) |
+| 7 | 선택(종료): 홈 화면 위젯(오늘 상위 8개)·백업 파일 내보내기/가져오기 구현. Android 전환으로 iCloud 동기화·Mac 앱은 해당 없음(Slint 앱은 Mac 데스크톱 창으로 미리 보기 가능). EPUB 내보내기는 하지 않음. | 위젯·백업 구현과 미적용 항목 결정으로 7단계 종료 |
 
 ### 형상관리
 
 - 저장소: `https://github.com/Damorisu/daily-gazette`. 규칙의 원본은 AGENTS.md다.
 - 단계마다 마일스톤과 이슈를 하나씩 두고, `stage-<번호>-<이름>` 브랜치에서 일한 뒤 PR로 병합한다.
-- CI(GitHub Actions): 세 작업을 돌린다. `fmt · clippy · test`는 Linux에서 `cargo fmt --check`·`clippy -D warnings`·`cargo test`를 확인한다. `Android 빌드`는 PR마다 `scripts/build-apk.sh`로 APK를 만든다. `Android 에뮬레이터`는 `scripts/android-smoke.sh`로 에뮬레이터에서 실행해 화면을 아티팩트로 남긴다(v0.5.0까지는 macOS 러너의 `iOS 타깃 빌드`였다).
+- CI(GitHub Actions): 세 작업을 돌린다. `fmt · clippy · test`는 Linux에서 기본 멤버(`core`·`cli`)의 `cargo fmt --all --check`·`clippy`·`cargo test`를 확인한다. `Android 빌드`는 PR마다 Android 타깃 `gazette-app` clippy와 `scripts/build-apk.sh`로 두 ABI APK를 만든다. `Android 에뮬레이터`는 `scripts/android-smoke.sh`로 API 35 에뮬레이터에서 `NativeActivity`를 실행해 화면(`today.png`)과 `logcat`을 아티팩트로 남기고 충돌 여부를 확인한다(v0.5.0까지는 macOS 러너의 `iOS 타깃 빌드`였다).
 - `main`은 보호한다: PR로만 병합하고, CI 두 작업이 통과해야 한다. squash merge만 쓴다.
 - 배포와 릴리스: 단계가 끝나면 `v0.<단계>.0` 태그와 GitHub Release를 만든다. 태그마다 GitHub Actions가 GitHub Secrets의 같은 키로 서명한 APK를 Release에 붙인다. 같은 키와 더 큰 `versionCode`로 덮어 설치하면 데이터가 유지된다. 폰에서는 Release에서 APK를 받아 설치하거나, Obtainium(PAT로 비공개 저장소 지원)으로 자동 업데이트한다. Dependabot이 Actions 버전을 매주 확인한다.
 
@@ -246,7 +270,7 @@ daily-gazette/
 - 단위: 소스 파서(고정 샘플), JSON·날짜, MinHash의 Jaccard 추정 오차, BM25·TF-IDF의 손 계산 값, TextRank, 합성 데이터로 로지스틱 회귀 수렴, MMR.
 - 순위 평가(`gazette-cli eval`, 5단계): 노출 날짜 앞 70%로 시작하고 뒤 30%의 날짜마다 그날 이전 이벤트로 학습한다. 그날 노출된 저장 항목을 예측 확률과 인기 점수로 각각 정렬한다. 상위 최대 10개 중 당일 열기·저장·더 비율과 날짜별 평균을 출력한다. 노출 날짜가 2일 미만이면 오류를 낸다.
 - API(`core/src/api.rs`): Rust 테스트에서 연산 1~6, 보존 기간 정리와 저장 항목 유지, 잘못된 JSON·UTF-8·연산 코드 오류 응답을 확인한다.
-- JNI 호스트 테스트(`scripts/jni-host-test.sh`): Mac·Linux JVM에서 JNI를 실제로 불러 수집·저장·설정·이모지·오류 응답을 검증한다.
+- 앱 엔진 테스트(`cargo test -p gazette-app`): 백업 왕복·잘못된 백업·동시 접근·로컬 HTTP 응답 변환을 검사한다. JNI 연결은 앱 크레이트가 맡으며 Android 실행 검증은 CI에서 한다.
 - Android 빌드 검사(`scripts/build-apk.sh --check`): NDK 없이 `aapt2`·`javac`·`d8`로 Java와 리소스를 검사한다.
 - Android 에뮬레이터(`scripts/android-smoke.sh`): CI에서 APK를 설치해 실행하고 오늘 목록(`today.png`)과 첫 글 열기(`open.png`) 화면을 저장해 충돌 여부를 확인한다(v0.5.0까지는 iOS 시뮬레이터에서 확인했다).
 
@@ -256,8 +280,11 @@ daily-gazette/
 - arXiv 분량: cs 분야는 하루 수백 편이다. 카테고리를 좁히고, 관심도 상위만 보여 준다.
 - 콜드 스타트: 처음에는 학습 기록이 없으므로 키워드 BM25로 시작한다.
 - 사이드로딩: 스토어 없이 APK를 직접 설치하므로 기기에서 "알 수 없는 앱 설치" 허용이 필요하며, 기기·OS 버전에 따라 보안 경고가 나올 수 있다.
-- 서명 키 분실: Android는 같은 키로 서명한 APK만 데이터를 유지한 채 덮어 설치할 수 있다. 키를 잃어버리면 앱을 지우고 새로 설치해야 하며 저장한 항목·학습 기록·설정이 초기화된다. 키와 비밀번호는 GitHub Secrets 외에 안전한 곳에 따로 백업한다.
-- 백그라운드 제한: Android Doze 모드와 제조사별 배터리 절전 정책 때문에 `JobScheduler`의 3시간 주기 실행은 지연되거나 중단될 수 있다. 앱을 열 때 마지막 받기 이후 30분이 지났으면 받는 것을 기본으로 하고, 소스별로 요청 시간을 제한한다.
+- 서명 키 분실: Android는 같은 키로 서명한 APK만 데이터를 유지한 채 덮어 설치할 수 있다. 키를 잃어버리면 앱을 지우고 새로 설치해야 하므로 키와 비밀번호는 GitHub Secrets 외에 안전한 곳에 따로 백업하고, 앱 설정의 백업 내보내기·가져오기로 설정·행동 기록·저장한 항목을 보존한다.
+- 백그라운드 제한: Android Doze 모드와 제조사별 배터리 절전 정책 때문에 `JobScheduler`의 3시간 주기 실행은 지연되거나 중단될 수 있다. 앱을 열거나 돌아올 때 마지막 받기 이후 30분이 지났으면 받는 것을 기본으로 하고, 소스별로 요청 시간을 제한한다.
+- Slint Android 크기·입력·스크롤: FemtoVG 렌더러를 써도 단일 ABI 기준 APK 크기가 Java 화면보다 수 MB 커진다. Android 한글 조합 입력의 멀티바이트 커서나 고주사율 `ListView` 관성 스크롤 버벅임 같은 상류 이슈가 실기기에서 드러날 수 있으므로 실기기 사용으로 확인하고 필요 시 Slint 패치 버전을 올린다.
+- Slint 라이선스 조건: Royalty-free 2.0 조건에 따라 설정 화면의 `AboutSlint` 표시를 유지한다.
+- 번들 루트 인증서(`webpki-roots`): 시스템 인증서 저장소 대신 내장 루트를 쓰므로 사설 인증서 환경에서는 접속이 막힐 수 있고, 새 루트 인증서는 `ureq`·`webpki-roots` 갱신으로 반영한다.
 
 ## 11. 정해야 할 것
 

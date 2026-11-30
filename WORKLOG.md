@@ -95,3 +95,26 @@
 - CI 수정 1회: API 35 실행에서 JobScheduler 연결 조건에 필요한 ACCESS_NETWORK_STATE 누락으로 시작이 실패했다. Manifest 권한 한 줄을 추가했다. APK 빌드와 Rust 검사는 통과했다.
 - CI 수정 2회: 앱 시작은 성공했지만 Pixel Launcher 응답 없음 대화상자가 UI 검사를 가렸다. 부팅 안정화·애니메이션 끄기·런처 종료와 720×1280 화면 설정, 실패 화면 보존을 추가했다.
 - 최종 화면 검토: CI 세 작업이 통과했다. JSON null이 카드 핵심 문장·오류 상태에 문자열로 보이던 것을 빈 값으로 처리하고 Chrome 알림 안내를 닫은 뒤 원문 화면을 찍도록 고쳤다.
+
+### 2026-11-30 코어 샘플·트렌드 정리
+- 실제 arXiv RSS 8편으로 테스트를 전환하고 손 샘플을 삭제했다. 신규·교차 등록 6편의 메타데이터와 초록, 교체 제외를 확인했다. LayoutRecall 묶음은 HF 샘플과 합성 항목으로 유지했다.
+- 트렌드는 제목만 세고 비교 기간에 항목이 있는 날짜가 3일 미만이면 비운다. PLAN.md 3.7과 회귀 테스트를 고쳤다.
+- 확인: fmt 검사, clippy 경고 없음, 워크스페이스 테스트 119개, JNI 호스트 테스트 통과. 주석과 외부 의존성을 추가하지 않았다.
+- 남은 일: 없다.
+
+### 2026-12-01 Slint Rust 앱 전환
+- `app/`에 전역 엔진·ureq 병렬 받기·백업·Slint 화면·데스크톱 미리보기·직접 JNI 연결을 추가했다. 코어의 JNI와 cdylib을 앱으로 옮겼다.
+- AGENTS.md와 PLAN.md에 구조·명령·의존성 예외와 라이선스 표시를 반영했다. Java·매니페스트·리소스와 APK 빌드 스크립트는 수정하지 않았다.
+- 확인: 전체 fmt 검사 통과. 코어·CLI 분리 작업공간의 clippy와 기존 테스트 119개, 네트워크 부분을 제외한 엔진 백업·동시 접근 분리 테스트 2개가 통과했다.
+- 남은 일: crates.io DNS 실패로 앱 의존성을 받지 못했다. Cargo.lock 갱신, 앱 포함 clippy·전체 테스트·데스크톱 빌드·3초 실행과 UI 컴파일 검증이 남았다. Android 타깃은 빌드하지 않았다.
+
+## 2026-12-01
+
+### 6단계 2부·7단계: Rust 화면, 위젯, 백업
+- 한 일:
+  - 사용자 요청("안드로이드도 가능하면 Rust로 바꾸고 Swift는 아예 없애라")에 따라 Android 화면과 네트워크 받기를 Java에서 Rust(`app/`, `gazette-app` → `libgazette.so`)로 바꿨다. Swift 코드는 저장소에 남아 있지 않다(iOS 앱은 `v0.5.0` 태그에만 보관).
+  - `app/`: Slint 1.19.x(`backend-android-activity-06`, `renderer-femtovg`, Royalty-free 2.0 표시용 `AboutSlint`) 화면, `ureq` 3 + `rustls`(`ring`·`webpki-roots`) 병렬 받기, 프로세스 전역 엔진, 백업 파일 내보내기·가져오기, Mac 데스크톱 미리보기(`cargo run -p gazette-app -- --data <폴더>`), 직접 JNI 경계(`app/src/android.rs`, 유일한 `unsafe`)를 구성했다. `core/`와 `cli/`는 외부 크레이트 없이 유지했다.
+  - `android/`·스크립트·CI: `NativeActivity` 매니페스트와 최소 Java 연결(`Native`, `RefreshJob`, `GazetteWidget`, `WidgetService`, `WidgetOpenActivity`, `BackupActivity`)로 홈 화면 위젯(오늘 상위 8개)과 SAF 백업을 붙이고, APK 빌드·에뮬레이터·CI/릴리스 구성을 `libgazette.so`와 `NativeActivity` 기준으로 고쳤다.
+  - 코어·문서: 떠오르는 키워드는 제목 기준·비교 기간 기록 3일 이상일 때만 표시한다. `README.md`와 `PLAN.md`(0·1·5·6·7·8·10장)를 새 구조와 의존성에 맞게 고쳤고, 7단계(선택)는 위젯·백업 구현, iCloud·Mac 앱 해당 없음, EPUB 내보내기 미진행으로 닫았다.
+- 확인: CI 확인 예정.
+- 남은 일: 6단계 완료 조건인 사용자 실기기 설치와 일주일 사용, 릴리스 서명 키의 별도 안전한 백업.
