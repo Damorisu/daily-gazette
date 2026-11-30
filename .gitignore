@@ -3,7 +3,4 @@
 /.runs/
 /.runs.lock/
 .DS_Store
-*.xcuserstate
-xcuserdata/
-/ios/build/
-/ios/GazetteCore.xcframework/
+/build/

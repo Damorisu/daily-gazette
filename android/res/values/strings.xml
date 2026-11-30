@@ -1,0 +1,1 @@
+<resources><string name="app_name">Daily Gazette</string><color name="icon_background">#163D39</color><style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar"><item name="android:fontFamily">sans</item><item name="android:colorAccent">#267569</item></style></resources>
