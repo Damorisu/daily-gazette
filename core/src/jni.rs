@@ -66,7 +66,8 @@ unsafe fn new_bytes(env: Env, data: &[u8]) -> JObject {
     };
     let create = unsafe { transmute::<*const c_void, NewByteArray>(function(env, NEW_BYTE_ARRAY)) };
     let array = unsafe { create(env, len) };
-    if array.is_null() || unsafe { pending_exception(env) } {
+    let failed = unsafe { pending_exception(env) };
+    if array.is_null() || failed {
         return ptr::null_mut();
     }
     if len > 0 {
@@ -74,6 +75,9 @@ unsafe fn new_bytes(env: Env, data: &[u8]) -> JObject {
             transmute::<*const c_void, SetByteArrayRegion>(function(env, SET_BYTE_ARRAY_REGION))
         };
         unsafe { region(env, array, 0, len, data.as_ptr().cast()) };
+        if unsafe { pending_exception(env) } {
+            return ptr::null_mut();
+        }
     }
     array
 }

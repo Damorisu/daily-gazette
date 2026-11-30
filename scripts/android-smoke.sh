@@ -12,6 +12,7 @@ mkdir -p "$SCREENS"
 "$SDK/emulator/emulator" -avd "${AVD:-gazette}" -port "$PORT" -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > "$SCREENS/emulator.log" 2>&1 &
 EMULATOR_PID=$!
 cleanup() {
+    "$ADB" -s "$SERIAL" logcat -d > "$SCREENS/logcat.txt" 2>&1 || true
     "$ADB" -s "$SERIAL" emu kill >/dev/null 2>&1 || true
     kill "$EMULATOR_PID" >/dev/null 2>&1 || true
     wait "$EMULATOR_PID" 2>/dev/null || true
@@ -29,11 +30,25 @@ done
 "$ADB" -s "$SERIAL" install -r "$APK"
 "$ADB" -s "$SERIAL" logcat -c
 "$ADB" -s "$SERIAL" shell am start -W -n io.github.damorisu.gazette/.MainActivity
-sleep 60
+POPULATED=false
+for attempt in $(seq 1 60); do
+    "$ADB" -s "$SERIAL" shell uiautomator dump /sdcard/gazette.xml >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" pull /sdcard/gazette.xml "$SCREENS/today.xml" >/dev/null 2>&1 || true
+    if grep -Eq 'text="\[(논문|모델|스페이스|뉴스|글)\]' "$SCREENS/today.xml"; then POPULATED=true; break; fi
+    sleep 2
+done
+[ "$POPULATED" = true ] || { echo "오늘 목록을 확인할 수 없습니다" >&2; exit 1; }
 "$ADB" -s "$SERIAL" exec-out screencap -p > "$SCREENS/today.png"
 "$ADB" -s "$SERIAL" shell am force-stop io.github.damorisu.gazette
 "$ADB" -s "$SERIAL" shell am start -W -n io.github.damorisu.gazette/.MainActivity --ez open_first true
-sleep 20
+OPENED=false
+for attempt in $(seq 1 30); do
+    "$ADB" -s "$SERIAL" shell dumpsys activity activities > "$SCREENS/activities.txt"
+    if grep -E 'mResumedActivity|topResumedActivity' "$SCREENS/activities.txt" | grep -Eq 'com.android.chrome/|com.google.android.apps.chrome/'; then OPENED=true; break; fi
+    sleep 2
+done
+[ "$OPENED" = true ] || { echo "외부 브라우저 열기를 확인할 수 없습니다" >&2; exit 1; }
+sleep 5
 "$ADB" -s "$SERIAL" exec-out screencap -p > "$SCREENS/open.png"
 "$ADB" -s "$SERIAL" logcat -d > "$SCREENS/logcat.txt"
 if grep -q 'FATAL EXCEPTION' "$SCREENS/logcat.txt"; then echo "앱 충돌을 발견했습니다" >&2; exit 1; fi

@@ -90,3 +90,4 @@
 - 남은 일: CI 워크플로(`Android 빌드`, 태그별 Release 서명 APK)와 `AGENTS.md` 갱신, NDK 빌드·서명·에뮬레이터 화면 확인, 실제 폰 설치와 일주일 사용.
 
 - CI·배포: Android 빌드와 API 35 에뮬레이터 작업, Release 서명 APK 첨부를 구성했다. 릴리스 versionCode는 워크플로별 실행 번호 충돌을 피하도록 빌드 스크립트의 분 단위 시각을 쓴다. 키는 무시된 build/keys/와 GitHub Secrets에 보관한다.
+- 검토: JNI 응답 배열 생성·쓰기 예외를 확인하고 지운다. 에뮬레이터 검사는 실제 카드와 외부 Chrome 실행을 확인하고 실패 때도 logcat을 보존한다. 삭제된 iOS 빌드·시뮬레이터 스크립트는 scripts 묶음에 넣었다.
