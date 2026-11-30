@@ -1,0 +1,19 @@
+[package]
+name = "gazette-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "gazette"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gazette-core = { path = "../core" }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+slint = { version = "~1.19.0", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "compat-1-2"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "~1.19.0", default-features = false, features = ["std", "backend-android-activity-06", "renderer-femtovg", "compat-1-2"] }

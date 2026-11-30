@@ -15,15 +15,18 @@ pub struct Trend {
 pub fn trending(items: &[Item], analysis: &Analysis, now: i64, k: usize) -> Vec<Trend> {
     let start = now.saturating_sub(DAY);
     let first_day = start.div_euclid(DAY);
+    let mut history_days = HashSet::new();
     let mut counts: HashMap<String, (usize, HashMap<i64, usize>)> = HashMap::new();
     for item in items {
         if item.published > now {
             continue;
         }
         let day = item.published.div_euclid(DAY);
+        if day < first_day && day >= first_day.saturating_sub(14) {
+            history_days.insert(day);
+        }
         let words: HashSet<String> = tokenize(&item.title)
             .into_iter()
-            .chain(tokenize(&item.text))
             .filter(|t| t.kind == TokenKind::Word)
             .filter(|t| trend_word(&t.text))
             .map(|t| t.text)
@@ -36,6 +39,9 @@ pub fn trending(items: &[Item], analysis: &Analysis, now: i64, k: usize) -> Vec<
                 *entry.1.entry(day).or_default() += 1;
             }
         }
+    }
+    if history_days.len() < 3 {
+        return Vec::new();
     }
     let mut out: Vec<Trend> = counts
         .into_iter()

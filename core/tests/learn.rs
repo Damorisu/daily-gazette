@@ -228,9 +228,9 @@ fn immediate_rewards_expire_and_ignore_future_events() {
 }
 
 #[test]
-fn trends_ignore_metadata_and_category_tokens_but_keep_title_and_body_words() {
+fn trends_require_three_history_days_and_count_only_title_words() {
     let now = 30 * DAY;
-    let items: Vec<Item> = (0..700)
+    let mut items: Vec<Item> = (0..700)
         .map(|i| {
             let mut it = item(
                 i,
@@ -244,6 +244,13 @@ fn trends_ignore_metadata_and_category_tokens_but_keep_title_and_body_words() {
             it
         })
         .collect();
+    items.push(item(700, "baseline", now - 2 * DAY));
+    items.push(item(701, "baseline", now - 3 * DAY));
+    items.push(item(702, "baseline", now - 16 * DAY));
+    items.push(item(703, "baseline", now + DAY));
+    let analysis = Analysis::build(&items);
+    assert!(trend::trending(&items, &analysis, now, 100).is_empty());
+    items.push(item(704, "baseline", now - 4 * DAY));
     let analysis = Analysis::build(&items);
     let trends = trend::trending(&items, &analysis, now, 100);
     for excluded in [
@@ -256,10 +263,12 @@ fn trends_ignore_metadata_and_category_tokens_but_keep_title_and_body_words() {
         "metadataonly",
         "categoryonly",
         "트랜",
+        "discovery",
+        "트랜스포머",
     ] {
         assert!(!trends.iter().any(|t| t.term == excluded), "{excluded}");
     }
-    for included in ["robotics", "ai", "discovery", "트랜스포머"] {
+    for included in ["robotics", "ai"] {
         assert!(
             trends.iter().any(|t| t.term == included && t.count == 700),
             "{included}"

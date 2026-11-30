@@ -13,6 +13,8 @@ latest() {
         [ -d "$entry" ] && basename "$entry"
     done | sort -t . -k1,1n -k2,2n -k3,3n | tail -n 1
 }
+ANDROID_HOME=$SDK
+export ANDROID_HOME
 TOOLS="$SDK/build-tools/$(latest "$SDK/build-tools")"
 if [ -n "${ANDROID_PLATFORM:-}" ]; then
     PLATFORM=${ANDROID_PLATFORM#android-}
@@ -35,7 +37,7 @@ mkdir -p "$OUT"
 rm -rf "$OUT/classes" "$OUT/dex" "$OUT/generated" "$OUT/package" "$OUT/resources.zip"
 mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/generated" "$OUT/package"
 VERSION_CODE=${VERSION_CODE:-$(($(date +%s) / 60))}
-VERSION_NAME=${VERSION_NAME:-0.6.0}
+VERSION_NAME=${VERSION_NAME:-1.0.0}
 "$TOOLS/aapt2" compile --dir "$ROOT/android/res" -o "$OUT/resources.zip"
 "$TOOLS/aapt2" link -o "$OUT/resources.apk" -I "$JAR" --manifest "$ROOT/android/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version "$TARGET_API" --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" --java "$OUT/generated" "$OUT/resources.zip"
 find "$ROOT/android/java" "$OUT/generated" -name '*.java' -print > "$OUT/sources.list"
@@ -66,9 +68,16 @@ for ABI in ${ABIS:-arm64-v8a x86_64}; do
     esac
     LINKER="$NDK/toolchains/llvm/prebuilt/$HOST/bin/${TARGET}26-clang"
     [ -x "$LINKER" ] || { echo "NDK 링커가 없습니다: $LINKER" >&2; exit 1; }
-    (cd "$ROOT" && env "$LINKER_VAR=$LINKER" RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-z,max-page-size=16384" "$CARGO" build -p gazette-core --release --lib --target "$TARGET" --target-dir "$OUT/rust")
+    TARGET_ENV=$(printf '%s' "$TARGET" | tr '-' '_')
+    AR="$NDK/toolchains/llvm/prebuilt/$HOST/bin/llvm-ar"
+    (cd "$ROOT" && env "CC_$TARGET=$LINKER" "AR_$TARGET=$AR" "CC_$TARGET_ENV=$LINKER" "AR_$TARGET_ENV=$AR" "$LINKER_VAR=$LINKER" RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-lc++_shared -C link-arg=-Wl,--no-undefined" "$CARGO" build -p gazette-app --release --lib --target "$TARGET" --target-dir "$OUT/rust")
     mkdir -p "$OUT/package/lib/$ABI"
-    cp "$OUT/rust/$TARGET/release/libgazette_core.so" "$OUT/package/lib/$ABI/"
+    LIB="$OUT/rust/$TARGET/release/libgazette.so"
+    cp "$LIB" "$OUT/package/lib/$ABI/"
+    "$NDK/toolchains/llvm/prebuilt/$HOST/bin/llvm-readelf" -d "$LIB" > "$OUT/needed-$ABI.txt"
+    if grep -q 'libc++_shared.so' "$OUT/needed-$ABI.txt"; then
+        cp "$NDK/toolchains/llvm/prebuilt/$HOST/sysroot/usr/lib/$TARGET/libc++_shared.so" "$OUT/package/lib/$ABI/"
+    fi
 done
 cp "$OUT/resources.apk" "$OUT/unsigned.apk"
 cp "$OUT/dex/"*.dex "$OUT/package/"

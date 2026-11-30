@@ -1,0 +1,226 @@
+import { Button, LineEdit, CheckBox, ScrollView, ListView, VerticalBox, HorizontalBox, AboutSlint, Palette } from "std-widgets.slint";
+global Theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <brush> background: Palette.background;
+    out property <brush> card: Palette.alternate-background;
+    out property <brush> text: Palette.foreground;
+    out property <brush> secondary: root.dark ? #b6c2d2 : #526174;
+    out property <brush> border: root.dark ? #667589 : #a4afbd;
+    out property <brush> accent: Palette.accent-background;
+}
+component AppButton inherits Button {
+    min-height: 40px;
+}
+component AppLineEdit inherits LineEdit {
+    min-height: 40px;
+}
+component AppCheckBox inherits CheckBox {
+    min-height: 40px;
+}
+component Chip inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    min-width: max(40px, label.preferred-width + 20px);
+    horizontal-stretch: 0;
+    height: 40px;
+    background: touch.pressed ? Theme.accent : Theme.card;
+    border-color: Theme.border;
+    border-width: 1px;
+    border-radius: 12px;
+    label := Text {
+        x: 10px;
+        width: parent.width - 20px;
+        text: root.text;
+        color: touch.pressed ? Palette.accent-foreground : Theme.text;
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+export struct Card {
+    id: string,
+    title: string,
+    url: string,
+    kind: string,
+    meta: string,
+    sentence: string,
+    signals: string,
+    tags: [string],
+    links: [string],
+    link-labels: [string],
+    saved: bool,
+    badge: color,
+}
+export component GazetteWindow inherits Window {
+    title: "Daily Gazette";
+    width: 460px;
+    height: 820px;
+    in-out property <bool> night: Theme.dark;
+    in-out property <bool> settings: false;
+    in-out property <bool> busy: false;
+    in-out property <int> tab: 0;
+    in-out property <string> search;
+    in-out property <string> status;
+    in-out property <string> keywords;
+    in-out property <string> categories;
+    in-out property <bool> hf-papers;
+    in-out property <bool> hf-models;
+    in-out property <bool> hf-spaces;
+    in-out property <bool> hacker-news;
+    in-out property <string> feed-name;
+    in-out property <string> feed-url;
+    in property <[string]> feeds;
+    in property <[Card]> cards;
+    in property <[string]> trends;
+    callback query();
+    callback refresh(bool);
+    callback open(string, string);
+    callback action(string, string);
+    callback tag(string);
+    callback save-config();
+    callback add-feed();
+    callback remove-feed(int);
+    callback backup(bool);
+    background: Theme.background;
+    VerticalBox {
+        padding: 10px;
+        spacing: 8px;
+        HorizontalBox {
+            vertical-stretch: 0;
+            if !root.settings: AppLineEdit {
+                text <=> root.search;
+                placeholder-text: "검색";
+                accepted => { root.query(); }
+            }
+            AppButton { text: root.settings ? "목록" : "설정"; clicked => { root.settings = !root.settings; } }
+            AppButton { text: "새로고침"; enabled: !root.busy; clicked => { root.refresh(false); } }
+        }
+        if root.busy: Text { text: "소식을 받고 있습니다…"; color: Theme.text; }
+        if root.status != "": Text { text: root.status; color: Theme.secondary; wrap: word-wrap; }
+        if !root.settings: VerticalBox {
+            padding: 0px;
+            spacing: 8px;
+            if root.trends.length > 0: ScrollView {
+                height: 40px;
+                vertical-stretch: 0;
+                HorizontalBox {
+                    width: self.preferred-width;
+                    padding: 0px;
+                    spacing: 6px;
+                    for term in root.trends: Chip { text: term; clicked => { root.search = term; root.query(); } }
+                }
+            }
+            if root.cards.length == 0: Text {
+                text: "아직 소식이 없습니다. 새로고침하거나 검색 조건을 바꿔 보세요.";
+                wrap: word-wrap;
+                color: Theme.text;
+            }
+            ListView {
+                vertical-stretch: 1;
+                for card in root.cards: Rectangle {
+                    border-radius: 10px;
+                    height: content.preferred-height + 24px + 8px;
+                    background: Theme.background;
+                    width: parent.width;
+                    Rectangle {
+                        height: parent.height - 8px;
+                        background: Theme.card;
+                        border-radius: 10px;
+                        ContextMenuArea {
+                        TouchArea { clicked => { root.open(card.id, card.url); } }
+                        content := VerticalBox {
+                            x: 12px;
+                            y: 12px;
+                            width: parent.width - 24px;
+                            height: self.preferred-height;
+                            padding: 0px;
+                            spacing: 6px;
+                            HorizontalBox {
+                                padding: 0px;
+                                spacing: 8px;
+                                Rectangle {
+                                    background: card.badge;
+                                    border-radius: 4px;
+                                    width: 65px;
+                                    height: 25px;
+                                    Text { text: card.kind; color: white; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                                Text { text: card.meta; color: Theme.secondary; wrap: word-wrap; }
+                            }
+                            Text {
+                                text: (card.saved ? "★ " : "") + card.title;
+                                font-size: 18px;
+                                font-weight: 700;
+                                wrap: word-wrap;
+                                horizontal-alignment: left;
+                                vertical-alignment: top;
+                                max-lines: 3;
+                                overflow: elide;
+                                color: Theme.text;
+                            }
+                            if card.sentence != "": Text { text: card.sentence; wrap: word-wrap; color: Theme.text; }
+                            if card.signals != "": Text { text: card.signals; wrap: word-wrap; color: Theme.secondary; }
+                            if card.tags.length > 0: ScrollView {
+                                height: 40px;
+                                HorizontalBox {
+                                    x: 0px;
+                                    width: self.preferred-width;
+                                    alignment: start;
+                                    padding: 0px;
+                                    spacing: 6px;
+                                    for tag in card.tags: Chip { text: tag; clicked => { root.tag(tag); } }
+                                }
+                            }
+                        }
+                        Menu {
+                            MenuItem { title: card.saved ? "저장 취소" : "저장"; activated => { root.action(card.id, card.saved ? "unsave" : "save"); } }
+                            MenuItem { title: "이런 것 더"; activated => { root.action(card.id, "more"); } }
+                            MenuItem { title: "이런 것 덜"; activated => { root.action(card.id, "less"); } }
+                            MenuItem { title: "숨기기"; activated => { root.action(card.id, "hide"); } }
+                            for link[index] in card.links: MenuItem { title: card.link-labels[index]; activated => { root.open(card.id, link); } }
+                        }
+                    }
+                    }
+                }
+            }
+            HorizontalBox {
+                vertical-stretch: 0;
+                for label[index] in ["오늘", "논문", "모델", "뉴스", "저장함"]: AppButton {
+                    text: (root.tab == index ? "● " : "") + label;
+                    clicked => { root.tab = index; root.query(); }
+                }
+            }
+        }
+        if root.settings: ScrollView {
+            VerticalBox {
+                AppCheckBox {
+                    text: "밤 모드";
+                    checked: root.night;
+                    toggled => { Palette.color-scheme = self.checked ? ColorScheme.dark : ColorScheme.light; }
+                }
+                Text { text: "카드를 길게 눌러 저장·추천·링크 메뉴를 엽니다."; wrap: word-wrap; color: Theme.secondary; }
+                Text { text: "관심 키워드 (쉼표로 구분)"; color: Theme.text; }
+                AppLineEdit { text <=> root.keywords; }
+                Text { text: "arXiv 카테고리 (쉼표로 구분)"; color: Theme.text; }
+                AppLineEdit { text <=> root.categories; }
+                AppCheckBox { text: "허깅페이스 논문"; checked <=> root.hf-papers; }
+                AppCheckBox { text: "허깅페이스 모델"; checked <=> root.hf-models; }
+                AppCheckBox { text: "허깅페이스 스페이스"; checked <=> root.hf-spaces; }
+                AppCheckBox { text: "Hacker News"; checked <=> root.hacker-news; }
+                AppButton { text: "설정 저장"; clicked => { root.save-config(); } }
+                for feed[index] in root.feeds: HorizontalBox {
+                    Text { text: feed; wrap: word-wrap; color: Theme.text; }
+                    AppButton { text: "삭제"; clicked => { root.remove-feed(index); } }
+                }
+                AppLineEdit { text <=> root.feed-name; placeholder-text: "피드 이름"; }
+                AppLineEdit { text <=> root.feed-url; placeholder-text: "RSS·Atom https:// 주소"; }
+                AppButton { text: "피드 추가"; clicked => { root.add-feed(); } }
+                AppButton { text: "백업 내보내기"; clicked => { root.backup(false); } }
+                AppButton { text: "백업 가져오기"; clicked => { root.backup(true); } }
+                AppButton { text: "지금 모두 새로 받기"; enabled: !root.busy; clicked => { root.refresh(true); } }
+                AboutSlint {}
+            }
+        }
+    }
+}
