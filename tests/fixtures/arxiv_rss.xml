@@ -1,0 +1,127 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<rss xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" version="2.0">
+  <channel>
+    <title>cs.CL updates on arXiv.org</title>
+    <link>http://rss.arxiv.org/rss/cs.CL</link>
+    <description>cs.CL updates on the arXiv.org e-print archive.</description>
+    <atom:link href="http://rss.arxiv.org/rss/cs.CL" rel="self" type="application/rss+xml"/>
+    <docs>http://www.rssboard.org/rss-specification</docs>
+    <language>en-us</language>
+    <lastBuildDate>Mon, 30 Nov 2026 07:42:50 +0000</lastBuildDate>
+    <managingEditor>rss-help@arxiv.org</managingEditor>
+    <pubDate>Mon, 30 Nov 2026 00:00:00 -0500</pubDate>
+    <skipDays>
+      <day>Sunday</day>
+      <day>Saturday</day>
+    </skipDays>
+    <item>
+      <title>Explanations from ChatGPT: Targeted Task Improvements but No Generalized Gains in Metacognitive Abilities for Intermediate Language Learners</title>
+      <link>https://arxiv.org/abs/2611.34956</link>
+      <description>arXiv:2611.34956v1 Announce Type: new 
+Abstract: Metacognition is crucial for self-directed second language acquisition, yet fostering it remains challenging for intermediate learners. Explainable Artificial Intelligence (AI), such as ChatGPT, offers a novel approach by providing transparent feedback, potentially scaffolding learners' metacognitive processes. This study investigated the impact of ChatGPT's explainability on intermediate English language learners' metacognitive awareness, task accuracy, and overall writing performance. A quasi-experimental design was employed with 50 intermediate Iranian EFL learners randomly assigned to an explainable ChatGPT feedback group (n = 25) or a non-explainable feedback group (n = 25). Over a five-week intervention, participants composed argumentative essays and received automated feedback. Metacognitive awareness was measured using the Metacognitive Awareness Inventory (MAI), task accuracy was calculated based on error correction rates, and writing performance was evaluated using the TCAP/WA rubric. Data were analyzed using independent samples t-tests and repeated measures ANCOVA. Results indicated no significant differences between the two groups in generalized metacognitive awareness or overall writing performance. However, the explainable group demonstrated significantly higher accuracy on specific target tasks covered in the system's explanations. These findings suggest that while explainable ChatGPT effectively strengthens the understanding of specific, explained content, it does not confer immediate, generalized gains in metacognitive abilities or holistic writing outcomes. Future research with larger, more diverse samples and longer durations is warranted to fully ascertain the pedagogical potential of explainable AI in fostering self-regulated language learning.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2611.34956v1</guid>
+      <category>cs.CL</category>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>new</arxiv:announce_type>
+      <dc:rights>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</dc:rights>
+      <dc:creator>Mohammad Mousazadeh</dc:creator>
+    </item>
+    <item>
+      <title>Keeping the Agent Out of the Hot Loop: Self-Healing DFT Workflows Across HPC Centers</title>
+      <link>https://arxiv.org/abs/2611.34958</link>
+      <description>arXiv:2611.34958v1 Announce Type: new 
+Abstract: High-throughput Density Functional Theory (DFT) workflows are widely used in computational chemistry, materials science, and condensed matter physics, but large-scale runs still require substantial human intervention when calculations, workflow daemons, queues, or archival steps fail. LLM agents can help reduce this supervision, but our deployment experience shows that giving them direct control to launch, cancel, or modify jobs risks wasting expensive compute or human debugging time. Motivated by this, we introduce LeDFTBuddy, an agentic monitoring and build workflow that helps construct a deterministic self-healing control plane while keeping LLM agents outside the production hot path. LeDFTBuddy observes the workflow state through typed read-only tools, diagnoses unresolved incidents, writes issues and draft PRs, and routes proposed fixes through adversarial review and human approval before deployment. The multi-agent workflow helped build and harden a deterministic outer loop for common DFT workflow failures and provide a queue migration policy across computational infrastructure for stalled jobs. Across multiple hardware partitions and HPC centers, the outer loop observed 1,677 remote workflow errors, recovered 731 of them with deployed logic, backfilled 8,343 missing records, and ran 15 queue migrations without duplicate live executions. The main lesson is that agents are useful for finding missing policies, but state-changing recovery for large-scale scientific workflows should remain deterministic or human-approved.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2611.34958v1</guid>
+      <category>cs.CL</category>
+      <category>cond-mat.mtrl-sci</category>
+      <category>cs.CE</category>
+      <category>cs.LG</category>
+      <category>cs.MA</category>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>new</arxiv:announce_type>
+      <dc:rights>http://creativecommons.org/licenses/by-nc-nd/4.0/</dc:rights>
+      <dc:creator>Daniel T. Speckhard, Lucas Pinede, Sagar Pal, Ali Ramlaoui, Hannah Bull, Cory Hargus, Victor Schmidt, Alexandre Duval</dc:creator>
+    </item>
+    <item>
+      <title>Acoustic Sensitive Language Model Perplexity for Automatic Speech Recognition</title>
+      <link>https://arxiv.org/abs/2611.35000</link>
+      <description>arXiv:2611.35000v1 Announce Type: new 
+Abstract: Traditional evaluation of language models (LM) for automatic speech recognition (ASR) uses either the information theoretic -motivated perplexity (PPL) or the word error rate (WER) --- measured by plugging the model in a speech recognizer.
+  It is a well known fact that WER and PPL and poorly correlated. The main reason is probably the fact that PPL measures the predictive power of the LM on correct text, whereas at recognition time the LM needs to discriminate between alternates suggested by the acoustic model used in the recognizer. Since the LM is estimated using maximum-likelihood methods on correct (well-formed) sentences, it is poorly suited for discriminating among the candidates proposed by the acoustic model as likely candidates.
+  We propose a new evaluation metric for LMs that takes into account the coupling between language model and acoustic model in a given ASR system. The new metric, ``acoustic model -sensitive'' perplexity (AMS-PPL), aims at allowing one to optimize the LM parameters such that it performs best when used with a given acoustic model.
+  The underlying main idea is to estimate the conditional cross-entropy H(W|A) for the correct word sequence W when the acoustic signal to be decoded was A.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2611.35000v1</guid>
+      <category>cs.CL</category>
+      <category>cs.LG</category>
+      <category>cs.SD</category>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>new</arxiv:announce_type>
+      <dc:rights>http://creativecommons.org/publicdomain/zero/1.0/</dc:rights>
+      <arxiv:journal_reference>Proceedings of Machine Learning Workshop, Snowbird, UT, 2006</arxiv:journal_reference>
+      <dc:creator>Ciprian Chelba</dc:creator>
+    </item>
+    <item>
+      <title>Spectral Boundary Failures in Voiceless Obstruents Across Modern Neural TTS Architectures</title>
+      <link>https://arxiv.org/abs/2611.35127</link>
+      <description>arXiv:2611.35127v1 Announce Type: new 
+Abstract: Prior work has shown that voiceless fricatives exhibit statistically significant acoustic-phonetic deviations from natural speech across several TTS architectures. Whether these deviations generalize across broader paradigms, vary with phonetic context, and surface in perceptual representations remains open. We evaluate voiceless fricatives and stops at CV and VC boundaries across eight TTS systems spanning four architectural classes, using acoustic-phonetic features and RASTA-PLP cepstral coefficients. Deviations are consistent across all systems, confirming the trend is not architecture-specific. CV and VC boundaries produce asymmetric profiles, indicating different boundary-handling failures at each transition direction. Both feature sets recover the same patterns, suggesting the distortions are perceptually salient. Architecture-specific signatures link distinct deviation profiles to alignment strategy and other architectural nuances.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2611.35127v1</guid>
+      <category>cs.CL</category>
+      <category>cs.SD</category>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>new</arxiv:announce_type>
+      <dc:rights>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</dc:rights>
+      <dc:creator>Sriyugesh Bhyravajjula, Kevin Tang, Ayushi Pandey</dc:creator>
+    </item>
+    <item>
+      <title>NetCanvas: Interactive Visual Working Memory for LLM-Based IP Network Fault Localization</title>
+      <link>https://arxiv.org/abs/2611.34951</link>
+      <description>arXiv:2611.34951v1 Announce Type: cross 
+Abstract: Cross-device IP network fault localization requires large language model (LLM) agents to maintain topology understanding across multi-device, multi-path scenarios. However, mainstream agents keep command-line interface (CLI) output in textual context, so spatial relations such as device adjacency, path forks, and regional hierarchy must be repeatedly reconstructed from scattered text - a failure mode we call topology amnesia. We propose NetCanvas, an interactive visual runtime that maintains Interactive Visual Working Memory as probe-synchronized topology images in the agent's context. Through a Probe -&gt; Ingest -&gt; Render -&gt; Act loop, NetCanvas converts CLI observations into an interactive visual topology that updates synchronously with probing. On the CTBench fault localization subset, the interactive visual chain significantly outperforms text-only and structured-graph baselines with fewer average probing steps, and the advantage persists under an additional multimodal LLM backbone. Ablations further attribute the benefit to two sources: probe-synchronized interactive views (vs. one-shot static global snapshots) and domain-aligned layouts (vs. generic force-directed layouts).</description>
+      <guid isPermaLink="false">oai:arXiv.org:2611.34951v1</guid>
+      <category>cs.NI</category>
+      <category>cs.CL</category>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>cross</arxiv:announce_type>
+      <dc:rights>http://creativecommons.org/licenses/by-nc-sa/4.0/</dc:rights>
+      <dc:creator>Manjing Cai, Chenwei Wu, Qiheng You, Weijian Sun, Xin Chen</dc:creator>
+    </item>
+    <item>
+      <title>Capturing Design Intent Before The Code</title>
+      <link>https://arxiv.org/abs/2611.35056</link>
+      <description>arXiv:2611.35056v1 Announce Type: cross 
+Abstract: Generative AI is transforming software development, but its impact on early stage engineering practices remains limited. This contributes to a growing disconnect between architectural intent and implementation. To this end, this research introduces Sdlicit as a knowledge-grounded multi-agent framework designed to enforce traceability across software engineering artifacts throughout the design phase. Integrated with Visual Studio Code and exposed through the Model Context Protocol (MCP), the system supports the transformation of unstructured client briefs into structured Statements of Work, Software Requirements Specifications, architecture decisions, and parser valid Gherkin scenarios. The evaluation shows that LightRAG-based grounding over engineering standards achieves high retrieval reliability, yielding a RAGAS faithfulness score of 0.974. Moreover, by maintaining artifact relationships by construction, Sdlicit produces dependency networks 5.4 times denser than conventional workflows (85.6 versus 15.8 links). Additionally, replay comparison of generated architectural decision records based on an input brief showed a fair amount of matching against ground-truth values; as assessed by a LLM-as-a-judge based evaluation. These findings reflect that knowledge-grounded and traceability-centric AI systems have the potential to strengthen pre-implementation software engineering processes and mitigate documentation drift.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2611.35056v1</guid>
+      <category>cs.SE</category>
+      <category>cs.CL</category>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>cross</arxiv:announce_type>
+      <dc:rights>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</dc:rights>
+      <dc:creator>Jens Krijgsman, Gideon Maillette de Buy Wenniger, Clara Maathuis</dc:creator>
+    </item>
+    <item>
+      <title>Controlled Text Generation via Language Model Arithmetic</title>
+      <link>https://arxiv.org/abs/2311.14479</link>
+      <description>arXiv:2311.14479v4 Announce Type: replace 
+Abstract: As Large Language Models (LLMs) are deployed more widely, customization with respect to vocabulary, style, and character becomes more important. In this work, we introduce model arithmetic, a novel inference framework for composing and biasing LLMs without the need for model (re)training or highly specific datasets. In addition, the framework allows for more precise control of generated text than direct prompting and prior controlled text generation (CTG) techniques. Using model arithmetic, we can express prior CTG techniques as simple formulas and naturally extend them to new and more effective formulations. Further, we show that speculative sampling, a technique for efficient LLM sampling, extends to our setting. This enables highly efficient text generation with multiple composed models with only marginal overhead over a single model. Our empirical evaluation demonstrates that model arithmetic allows fine-grained control of generated text while outperforming state-of-the-art on the task of toxicity reduction. We release an open source easy-to-use implementation of our framework at https://github.com/eth-sri/language-model-arithmetic.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2311.14479v4</guid>
+      <category>cs.CL</category>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>replace</arxiv:announce_type>
+      <dc:rights>http://creativecommons.org/licenses/by/4.0/</dc:rights>
+      <dc:creator>Jasper Dekoninck, Marc Fischer, Luca Beurer-Kellner, Martin Vechev</dc:creator>
+    </item>
+    <item>
+      <title>ConStat: Performance-Based Contamination Detection in Large Language Models</title>
+      <link>https://arxiv.org/abs/2405.16281</link>
+      <description>arXiv:2405.16281v2 Announce Type: replace 
+Abstract: Public benchmarks play an essential role in the evaluation of large language models. However, data contamination can lead to inflated performance, rendering them unreliable for model comparison. It is therefore crucial to detect contamination and estimate its impact on measured performance. Unfortunately, existing detection methods can be easily evaded and fail to quantify contamination. To overcome these limitations, we propose a novel definition of contamination as artificially inflated and non-generalizing benchmark performance instead of the inclusion of benchmark samples in the training data. This perspective enables us to detect any model with inflated performance, i.e., performance that does not generalize to rephrased samples, synthetic samples from the same distribution, or different benchmarks for the same task. Based on this insight, we develop ConStat, a statistical method that reliably detects and quantifies contamination by comparing performance between a primary and reference benchmark relative to a set of reference models. We demonstrate the effectiveness of ConStat in an extensive evaluation of diverse model architectures, benchmarks, and contamination scenarios and find high levels of contamination in multiple popular models including Mistral, Llama, Yi, and the top-3 Open LLM Leaderboard models.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2405.16281v2</guid>
+      <category>cs.CL</category>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>replace</arxiv:announce_type>
+      <dc:rights>http://creativecommons.org/licenses/by/4.0/</dc:rights>
+      <dc:creator>Jasper Dekoninck, Mark Niklas M\"uller, Martin Vechev</dc:creator>
+    </item>
+  </channel>
+</rss>
