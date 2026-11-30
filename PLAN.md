@@ -270,7 +270,7 @@ daily-gazette/
 - 단위: 소스 파서(고정 샘플), JSON·날짜, MinHash의 Jaccard 추정 오차, BM25·TF-IDF의 손 계산 값, TextRank, 합성 데이터로 로지스틱 회귀 수렴, MMR.
 - 순위 평가(`gazette-cli eval`, 5단계): 노출 날짜 앞 70%로 시작하고 뒤 30%의 날짜마다 그날 이전 이벤트로 학습한다. 그날 노출된 저장 항목을 예측 확률과 인기 점수로 각각 정렬한다. 상위 최대 10개 중 당일 열기·저장·더 비율과 날짜별 평균을 출력한다. 노출 날짜가 2일 미만이면 오류를 낸다.
 - API(`core/src/api.rs`): Rust 테스트에서 연산 1~6, 보존 기간 정리와 저장 항목 유지, 잘못된 JSON·UTF-8·연산 코드 오류 응답을 확인한다.
-- 앱 엔진 테스트(`cargo test -p gazette-app`): 백업 왕복·잘못된 백업·동시 접근·로컬 HTTP 응답 변환을 검사한다. JNI 연결은 앱 크레이트가 맡으며 Android 실행 검증은 CI에서 한다.
+- 앱 엔진 테스트(`cargo test -p gazette-app`): 백업 왕복·잘못된 백업·가져오기 중단 복구·동시 접근·로컬 HTTP 응답 변환을 검사한다. 가져오기는 기존 파일의 복구 기록을 먼저 원자 저장하고, 교체 실패나 다음 실행 때 복구한다. 완료하면 복구 기록을 지운다. JNI 호스트 검사는 앱의 실제 동적 라이브러리로 UTF-8·피드·행동·백업·오류 응답을 확인하며 Android 실행 검증은 CI에서 한다.
 - Android 빌드 검사(`scripts/build-apk.sh --check`): NDK 없이 `aapt2`·`javac`·`d8`로 Java와 리소스를 검사한다.
 - Android 에뮬레이터(`scripts/android-smoke.sh`): CI에서 APK를 설치해 실행하고 오늘 목록(`today.png`)과 첫 글 열기(`open.png`) 화면을 저장해 충돌 여부를 확인한다(v0.5.0까지는 iOS 시뮬레이터에서 확인했다).
 

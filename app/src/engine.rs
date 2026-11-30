@@ -38,8 +38,35 @@ pub fn global(dir: &Path) -> Result<Arc<Engine>, String> {
     Ok(engine)
 }
 
+const BACKUP_FILES: [&str; 4] = ["config.json", "events.jsonl", "items.jsonl", "state.json"];
+
+fn recover_import(dir: &Path) -> Result<(), String> {
+    let journal = dir.join("import-rollback.json");
+    let text = match std::fs::read_to_string(&journal) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.to_string()),
+    };
+    let value = json::parse(&text).map_err(|e| e.to_string())?;
+    for name in BACKUP_FILES {
+        let path = dir.join(name);
+        match value.get(name) {
+            Some(Value::Str(text)) => gazette_core::store::write_atomic(&path, text.as_bytes())
+                .map_err(|e| e.to_string())?,
+            Some(Value::Null) => match std::fs::remove_file(path) {
+                Ok(()) => (),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                Err(e) => return Err(e.to_string()),
+            },
+            _ => return Err("잘못된 백업 복구 기록".into()),
+        }
+    }
+    std::fs::remove_file(journal).map_err(|e| e.to_string())
+}
+
 impl Engine {
     pub fn open(dir: &Path) -> Result<Self, String> {
+        recover_import(dir)?;
         Ok(Self {
             dir: dir.into(),
             core: Mutex::new(Some(Core::open(dir)?)),
@@ -148,14 +175,18 @@ impl Engine {
             ("items.jsonl", items.into()),
             ("state.json", "{}".into()),
         ];
-        let previous = replacements
-            .iter()
-            .map(|(name, _)| match std::fs::read(self.dir.join(name)) {
-                Ok(bytes) => Ok(Some(bytes)),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-                Err(e) => Err(e.to_string()),
-            })
-            .collect::<Result<Vec<_>, String>>()?;
+        let mut previous = Obj::new();
+        for name in BACKUP_FILES {
+            let text = match std::fs::read_to_string(self.dir.join(name)) {
+                Ok(text) => Some(text),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => return Err(e.to_string()),
+            };
+            previous = previous.put(name, text);
+        }
+        let journal = self.dir.join("import-rollback.json");
+        gazette_core::store::write_atomic(&journal, json::to_string(&previous.build()).as_bytes())
+            .map_err(|e| e.to_string())?;
         slot.take();
         let result = (|| {
             for (name, bytes) in &replacements {
@@ -163,21 +194,12 @@ impl Engine {
                     .map_err(|e| e.to_string())?;
             }
             *slot = Some(Core::open(&self.dir)?);
+            std::fs::remove_file(&journal).map_err(|e| e.to_string())?;
             Ok(Obj::new().put("ok", true).build())
         })();
         if result.is_err() {
-            for ((name, _), bytes) in replacements.iter().zip(previous) {
-                let path = self.dir.join(name);
-                match bytes {
-                    Some(bytes) => gazette_core::store::write_atomic(&path, &bytes)
-                        .map_err(|e| format!("백업 복구 실패: {e}"))?,
-                    None => match std::fs::remove_file(path) {
-                        Ok(()) => (),
-                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
-                        Err(e) => return Err(format!("백업 복구 실패: {e}")),
-                    },
-                }
-            }
+            slot.take();
+            recover_import(&self.dir).map_err(|e| format!("백업 복구 실패: {e}"))?;
             *slot = Some(Core::open(&self.dir)?);
         }
         result
@@ -307,6 +329,28 @@ mod tests {
             .unwrap();
         drop(restored);
         assert_eq!(Engine::open(&b.0).unwrap().export_backup().unwrap(), backup);
+    }
+
+    #[test]
+    fn interrupted_import_restores_all_files_before_open() {
+        let dir = Directory::new();
+        let engine = Engine::open(&dir.0).unwrap();
+        let backup = engine.export_backup().unwrap();
+        let mut previous = Obj::new();
+        for name in BACKUP_FILES {
+            previous = previous.put(name, std::fs::read_to_string(dir.0.join(name)).ok());
+        }
+        gazette_core::store::write_atomic(
+            &dir.0.join("import-rollback.json"),
+            json::to_string(&previous.build()).as_bytes(),
+        )
+        .unwrap();
+        std::fs::write(dir.0.join("config.json"), "{}").unwrap();
+        std::fs::write(dir.0.join("events.jsonl"), "incomplete").unwrap();
+        drop(engine);
+        let restored = Engine::open(&dir.0).unwrap();
+        assert_eq!(restored.export_backup().unwrap(), backup);
+        assert!(!dir.0.join("import-rollback.json").exists());
     }
 
     #[test]
