@@ -382,9 +382,9 @@ fn kind_label(k: Kind) -> &'static str {
 fn signal_summary(it: &Item) -> String {
     const SHOWN: [(&str, &str); 5] = [
         ("hn.points", "HN"),
-        ("hf.upvotes", "HF▲"),
+        ("hf.upvotes", "추천"),
         ("hf.trending", "트렌드"),
-        ("hf.likes", "♥"),
+        ("hf.likes", "좋아요"),
         ("hn.comments", "댓글"),
     ];
     SHOWN

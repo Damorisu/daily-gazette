@@ -75,7 +75,12 @@ for ABI in ${ABIS:-arm64-v8a x86_64}; do
     LIB="$OUT/rust/$TARGET/release/libgazette.so"
     cp "$LIB" "$OUT/package/lib/$ABI/"
     "$NDK/toolchains/llvm/prebuilt/$HOST/bin/llvm-readelf" -d "$LIB" > "$OUT/needed-$ABI.txt"
-    if grep -q 'libc++_shared.so' "$OUT/needed-$ABI.txt"; then
+    "$NDK/toolchains/llvm/prebuilt/$HOST/bin/llvm-nm" -D --undefined-only "$LIB" > "$OUT/undefined-$ABI.txt"
+    if grep -q '__ndk1' "$OUT/undefined-$ABI.txt" && ! grep -q 'NEEDED.*libc++_shared.so' "$OUT/needed-$ABI.txt"; then
+        echo "C++ 미해결 심볼에 필요한 libc++_shared.so 의존성이 없습니다: $ABI" >&2
+        exit 1
+    fi
+    if grep -q 'NEEDED.*libc++_shared.so' "$OUT/needed-$ABI.txt"; then
         cp "$NDK/toolchains/llvm/prebuilt/$HOST/sysroot/usr/lib/$TARGET/libc++_shared.so" "$OUT/package/lib/$ABI/"
     fi
 done

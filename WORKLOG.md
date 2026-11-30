@@ -116,5 +116,13 @@
   - `app/`: Slint 1.19.x(`backend-android-activity-06`, `renderer-femtovg`, Royalty-free 2.0 표시용 `AboutSlint`) 화면, `ureq` 3 + `rustls`(`ring`·`webpki-roots`) 병렬 받기, 프로세스 전역 엔진, 백업 파일 내보내기·가져오기, Mac 데스크톱 미리보기(`cargo run -p gazette-app -- --data <폴더>`), 직접 JNI 경계(`app/src/android.rs`, 유일한 `unsafe`)를 구성했다. `core/`와 `cli/`는 외부 크레이트 없이 유지했다.
   - `android/`·스크립트·CI: `NativeActivity` 매니페스트와 최소 Java 연결(`Native`, `RefreshJob`, `GazetteWidget`, `WidgetService`, `WidgetOpenActivity`, `BackupActivity`)로 홈 화면 위젯(오늘 상위 8개)과 SAF 백업을 붙이고, APK 빌드·에뮬레이터·CI/릴리스 구성을 `libgazette.so`와 `NativeActivity` 기준으로 고쳤다.
   - 코어·문서: 떠오르는 키워드는 제목 기준·비교 기간 기록 3일 이상일 때만 표시한다. `README.md`와 `PLAN.md`(0·1·5·6·7·8·10장)를 새 구조와 의존성에 맞게 고쳤고, 7단계(선택)는 위젯·백업 구현, iCloud·Mac 앱 해당 없음, EPUB 내보내기 미진행으로 닫았다.
-- 확인: 로컬 fmt·clippy와 워크스페이스 테스트, 새 앱 라이브러리 JNI 호스트 검사와 가져오기 중단 복구 테스트를 통과했다. CI 실행 `46467470245`에서 `fmt · clippy · test`, `Android 빌드`, `Android 에뮬레이터`가 모두 통과했다. 두 ABI APK 빌드·서명·JNI 호스트 검사와 API 35 실행을 확인했고, `android-screens/today.png`에서 Slint가 그린 실제 스페이스·모델·뉴스 카드와 한국어 탭을 확인했다. 에뮬레이터 받기 오류는 0곳이다. Android C++ 런타임 링크·동봉과 미해결 심볼 검사를 추가하고 Skia 0.157에 필요한 NDK r30을 CI·릴리스에 고정했다. 앞선 ARM64 JNI 문자 ABI·중첩 unsafe 경고·Ubuntu 호스트 라이브러리 누락도 고쳤다.
+- 확인: 로컬 fmt·clippy와 워크스페이스 테스트, 새 앱 라이브러리 JNI 호스트 검사와 가져오기 중단 복구 테스트를 통과했다. CI 실행 `46476038468`에서 `fmt · clippy · test`, `Android 빌드`, `Android 에뮬레이터`가 모두 통과했다. 두 ABI APK 빌드·서명·JNI 호스트 검사와 API 35 실행을 확인했고, `android-screens/today.png`에서 Slint가 그린 실제 스페이스·모델·뉴스 카드와 한국어 탭을 확인했다. 에뮬레이터 받기 오류는 0곳이다. Android C++ 런타임 링크·동봉과 미해결 심볼 검사를 추가하고 Skia 0.157에 필요한 NDK r30을 CI·릴리스에 고정했다. 앞선 ARM64 JNI 문자 ABI·중첩 unsafe 경고·Ubuntu 호스트 라이브러리 누락도 고쳤다.
 - 남은 일: 6단계 완료 조건인 사용자 실기기 설치와 일주일 사용, 릴리스 서명 키의 별도 안전한 백업.
+
+- 추가 검토: 공유 libc++ 링크·동봉을 유지하고 `llvm-readelf -d`와 `llvm-nm -D --undefined-only` 결과를 ABI별로 저장한다. `__ndk1` 미해결 심볼에 공유 런타임 NEEDED가 없으면 APK 빌드를 중단한다.
+
+### 1.0 배포 전 Android 표시·런타임 보완
+
+- 신호 라벨을 추천·좋아요로 바꿔 Android 글꼴의 네모 표시를 없앴다. Android C++ 런타임 의존성 검사 보완을 함께 반영한다.
+- 확인: 앞선 CI 세 작업과 에뮬레이터의 Slint 화면·실제 데이터 표시를 확인했다. 이번 변경의 CI는 PR에서 확인한다.
+- 남은 일: 보완 PR 병합 뒤 v1.0.0 서명 APK와 화면을 릴리스에 첨부한다.
