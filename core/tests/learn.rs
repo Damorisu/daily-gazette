@@ -239,7 +239,7 @@ fn trends_ignore_metadata_and_category_tokens_but_keep_title_and_body_words() {
             );
             it.kind = Kind::Paper;
             it.sources = vec!["metadataonly".into()];
-            it.categories = vec!["cs.AI".into(), "cs.LG".into()];
+            it.categories = vec!["cs.AI".into(), "cs.LG".into(), "categoryonly".into()];
             it.text = "Robotics robotics discovery 트랜스포머".into();
             it
         })
@@ -254,6 +254,7 @@ fn trends_ignore_metadata_and_category_tokens_but_keep_title_and_body_words() {
         "stat.ml",
         "ml",
         "metadataonly",
+        "categoryonly",
         "트랜",
     ] {
         assert!(!trends.iter().any(|t| t.term == excluded), "{excluded}");
