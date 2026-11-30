@@ -1,25 +1,29 @@
 package io.github.damorisu.gazette;
 
-import android.app.job.JobInfo;
-import android.app.job.JobParameters;
-import android.app.job.JobScheduler;
-import android.app.job.JobService;
-import android.content.ComponentName;
-import android.content.Context;
+import android.app.job.*;
+import android.content.*;
 
 public final class RefreshJob extends JobService {
-    private JobParameters running;
-    static void schedule(Context context) {
-        JobScheduler scheduler = (JobScheduler) context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-        JobInfo previous = scheduler.getPendingJob(1);
-        if (previous == null) scheduler.schedule(new JobInfo.Builder(1, new ComponentName(context, RefreshJob.class))
+    private volatile JobParameters running;
+    public static void schedule(Context context) {
+        JobScheduler scheduler = context.getSystemService(JobScheduler.class);
+        if (scheduler.getPendingJob(1) == null) scheduler.schedule(new JobInfo.Builder(1, new ComponentName(context, RefreshJob.class))
             .setPeriodic(3 * 60 * 60 * 1000L).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build());
     }
     @Override public boolean onStartJob(JobParameters parameters) {
         running = parameters;
-        ((Gazette) getApplication()).refresh(false, () -> {
-            if (running == parameters) { running = null; jobFinished(parameters, false); }
-        });
+        new Thread(() -> {
+            boolean retry = false;
+            try {
+                org.json.JSONObject result = new org.json.JSONObject(new String(Native.refresh(Native.directory(this), false), java.nio.charset.StandardCharsets.UTF_8));
+                retry = result.has("error") || result.optJSONArray("failures") != null && result.optJSONArray("failures").length() > 0;
+                GazetteWidget.updateAll(this);
+            } catch (Exception | LinkageError error) { retry = true; }
+            boolean reschedule = retry;
+            new android.os.Handler(getMainLooper()).post(() -> {
+                if (running == parameters) { running = null; jobFinished(parameters, reschedule); }
+            });
+        }, "gazette-refresh").start();
         return true;
     }
     @Override public boolean onStopJob(JobParameters parameters) { running = null; return true; }
