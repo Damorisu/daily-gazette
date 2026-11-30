@@ -9,9 +9,10 @@ SERIAL="emulator-$PORT"
 APK=$1
 SCREENS=$2
 mkdir -p "$SCREENS"
-"$SDK/emulator/emulator" -avd "${AVD:-gazette}" -port "$PORT" -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > "$SCREENS/emulator.log" 2>&1 &
+"$SDK/emulator/emulator" -avd "${AVD:-gazette}" -port "$PORT" -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-metrics -memory 2048 -cores 2 -feature -Vulkan > "$SCREENS/emulator.log" 2>&1 &
 EMULATOR_PID=$!
 cleanup() {
+    "$ADB" -s "$SERIAL" exec-out screencap -p > "$SCREENS/final.png" 2>/dev/null || true
     "$ADB" -s "$SERIAL" logcat -d > "$SCREENS/logcat.txt" 2>&1 || true
     "$ADB" -s "$SERIAL" emu kill >/dev/null 2>&1 || true
     kill "$EMULATOR_PID" >/dev/null 2>&1 || true
@@ -26,7 +27,17 @@ for attempt in $(seq 1 180); do
     sleep 2
 done
 [ "$READY" = true ] || { echo "부팅 시간 초과" >&2; exit 1; }
+"$ADB" -s "$SERIAL" shell settings put global window_animation_scale 0
+"$ADB" -s "$SERIAL" shell settings put global transition_animation_scale 0
+"$ADB" -s "$SERIAL" shell settings put global animator_duration_scale 0
+"$ADB" -s "$SERIAL" shell wm size 720x1280
+"$ADB" -s "$SERIAL" shell wm density 240
 "$ADB" -s "$SERIAL" shell input keyevent 82
+sleep 20
+"$ADB" -s "$SERIAL" shell am force-stop com.google.android.apps.nexuslauncher
+"$ADB" -s "$SERIAL" shell input keyevent 4
+"$ADB" -s "$SERIAL" shell 'echo "chrome --no-first-run --disable-fre --no-default-browser-check" > /data/local/tmp/chrome-command-line'
+"$ADB" -s "$SERIAL" shell am set-debug-app --persistent com.android.chrome
 "$ADB" -s "$SERIAL" install -r "$APK"
 "$ADB" -s "$SERIAL" logcat -c
 "$ADB" -s "$SERIAL" shell am start -W -n io.github.damorisu.gazette/.MainActivity
