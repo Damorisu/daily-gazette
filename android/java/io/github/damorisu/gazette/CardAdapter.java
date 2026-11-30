@@ -54,7 +54,7 @@ final class CardAdapter extends BaseAdapter {
         String time = published > 0 ? DateUtils.getRelativeTimeSpanString(published, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() : "";
         text(row, "[" + badge + "] " + joined(item.optJSONArray("sources")) + " · " + time, 12, false);
         text(row, (item.optBoolean("saved") ? "★ " : "") + item.optString("title"), 19, true);
-        text(row, item.optString("key_sentence"), 14, false);
+        text(row, item.isNull("key_sentence") ? "" : item.optString("key_sentence"), 14, false);
         JSONArray signals = item.optJSONArray("signals");
         java.util.ArrayList<String> signalText = new java.util.ArrayList<>();
         if (signals != null) for (int i = 0; i < signals.length(); i++) {

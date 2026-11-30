@@ -60,6 +60,23 @@ for attempt in $(seq 1 30); do
 done
 [ "$OPENED" = true ] || { echo "외부 브라우저 열기를 확인할 수 없습니다" >&2; exit 1; }
 sleep 5
+"$ADB" -s "$SERIAL" shell uiautomator dump /sdcard/gazette-open.xml >/dev/null
+"$ADB" -s "$SERIAL" pull /sdcard/gazette-open.xml "$SCREENS/open.xml" >/dev/null
+DISMISS=$(python3 - "$SCREENS/open.xml" <<'PYTHON'
+import re
+import sys
+import xml.etree.ElementTree as ET
+for node in ET.parse(sys.argv[1]).iter('node'):
+    if node.get('text') == 'No thanks':
+        left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+        print((left + right) // 2, (top + bottom) // 2)
+        break
+PYTHON
+)
+if [ -n "$DISMISS" ]; then
+    "$ADB" -s "$SERIAL" shell input tap $DISMISS
+fi
+sleep 15
 "$ADB" -s "$SERIAL" exec-out screencap -p > "$SCREENS/open.png"
 "$ADB" -s "$SERIAL" logcat -d > "$SCREENS/logcat.txt"
 if grep -q 'FATAL EXCEPTION' "$SCREENS/logcat.txt"; then echo "앱 충돌을 발견했습니다" >&2; exit 1; fi

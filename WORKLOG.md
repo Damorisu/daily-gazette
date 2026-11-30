@@ -86,10 +86,11 @@
 - 코어·JNI: `core/`를 `rlib`과 `cdylib`으로 빌드하고, 안전한 `core/src/api.rs`(연산 1~6)와 `core/src/jni.rs`(`Core.open/close/call`, 유일한 `unsafe`)로 바이트 배열(UTF-8 JSON)만 주고받는다.
 - 앱·빌드: Java와 Android 프레임워크 API(`HttpURLConnection`, `org.json`, `JobScheduler`)만으로 탭 5개·검색·떠오르는 키워드·카드·설정·백그라운드 받기를 구현하고 `scripts/build-apk.sh`, `scripts/jni-host-test.sh`, `scripts/android-smoke.sh`를 두었다.
 - 문서: `PLAN.md` 전체를 Android 전환·JNI 경계·APK 빌드·Release 서명 배포·6단계 완료 조건에 맞게 고쳤다.
-- 확인: 테스트 118개, JNI 호스트 테스트(macOS), build-apk --check 통과. NDK 빌드·서명·에뮬레이터는 CI에서 확인 예정.
-- 남은 일: CI 워크플로(`Android 빌드`, 태그별 Release 서명 APK)와 `AGENTS.md` 갱신, NDK 빌드·서명·에뮬레이터 화면 확인, 실제 폰 설치와 일주일 사용.
+- 확인: 테스트 118개, JNI 호스트 테스트(macOS), build-apk --check 통과. CI에서 두 ABI NDK 빌드·서명·API 35 에뮬레이터 실행을 확인했다.
+- 남은 일: 실제 폰 설치와 일주일 사용, 키의 별도 안전한 백업.
 
 - CI·배포: Android 빌드와 API 35 에뮬레이터 작업, Release 서명 APK 첨부를 구성했다. 릴리스 versionCode는 워크플로별 실행 번호 충돌을 피하도록 빌드 스크립트의 분 단위 시각을 쓴다. 키는 무시된 build/keys/와 GitHub Secrets에 보관한다.
 - 검토: JNI 응답 배열 생성·쓰기 예외를 확인하고 지운다. 에뮬레이터 검사는 실제 카드와 외부 Chrome 실행을 확인하고 실패 때도 logcat을 보존한다. 삭제된 iOS 빌드·시뮬레이터 스크립트는 scripts 묶음에 넣었다.
 - CI 수정 1회: API 35 실행에서 JobScheduler 연결 조건에 필요한 ACCESS_NETWORK_STATE 누락으로 시작이 실패했다. Manifest 권한 한 줄을 추가했다. APK 빌드와 Rust 검사는 통과했다.
 - CI 수정 2회: 앱 시작은 성공했지만 Pixel Launcher 응답 없음 대화상자가 UI 검사를 가렸다. 부팅 안정화·애니메이션 끄기·런처 종료와 720×1280 화면 설정, 실패 화면 보존을 추가했다.
+- 최종 화면 검토: CI 세 작업이 통과했다. JSON null이 카드 핵심 문장·오류 상태에 문자열로 보이던 것을 빈 값으로 처리하고 Chrome 알림 안내를 닫은 뒤 원문 화면을 찍도록 고쳤다.

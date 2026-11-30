@@ -50,7 +50,7 @@ public final class Gazette extends Application {
             if (handle == 0) throw new IllegalStateException("저장소를 열 수 없습니다");
             JSONObject result = new JSONObject(new String(Core.call(handle, op,
                 arg.toString().getBytes(StandardCharsets.UTF_8), body, System.currentTimeMillis() / 1000, flag), StandardCharsets.UTF_8));
-            if (result.has("error")) lastError = result.optString("error");
+            if (result.has("error") && !result.isNull("error")) lastError = result.optString("error");
             return result;
         } catch (Throwable e) {
             lastError = e.toString();
@@ -137,7 +137,7 @@ public final class Gazette extends Application {
                 byte[] receivedBody = body;
                 core.execute(() -> {
                     JSONObject result = invoke(Core.INGEST, response, receivedBody, false);
-                    if (!result.optString("error").isEmpty()) lastError = result.optString("error");
+                    if (!result.isNull("error") && !result.optString("error").isEmpty()) lastError = result.optString("error");
                     if (--remaining[0] == 0) nextPlan(false);
                 });
             });
