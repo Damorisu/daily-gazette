@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+[ "$#" -eq 2 ] || { echo "사용법: $0 <apk> <화면 폴더>" >&2; exit 1; }
+[ "${CI:-}" = true ] || { echo "CI에서만 실행할 수 있습니다" >&2; exit 1; }
+SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}
+ADB="$SDK/platform-tools/adb"
+PORT=${EMULATOR_PORT:-5580}
+SERIAL="emulator-$PORT"
+APK=$1
+SCREENS=$2
+mkdir -p "$SCREENS"
+"$SDK/emulator/emulator" -avd "${AVD:-gazette}" -port "$PORT" -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > "$SCREENS/emulator.log" 2>&1 &
+EMULATOR_PID=$!
+cleanup() {
+    "$ADB" -s "$SERIAL" emu kill >/dev/null 2>&1 || true
+    kill "$EMULATOR_PID" >/dev/null 2>&1 || true
+    wait "$EMULATOR_PID" 2>/dev/null || true
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+READY=false
+for attempt in $(seq 1 180); do
+    kill -0 "$EMULATOR_PID" 2>/dev/null || { echo "에뮬레이터가 종료되었습니다" >&2; exit 1; }
+    if [ "$("$ADB" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then READY=true; break; fi
+    sleep 2
+done
+[ "$READY" = true ] || { echo "부팅 시간 초과" >&2; exit 1; }
+"$ADB" -s "$SERIAL" shell input keyevent 82
+"$ADB" -s "$SERIAL" install -r "$APK"
+"$ADB" -s "$SERIAL" logcat -c
+"$ADB" -s "$SERIAL" shell am start -W -n io.github.damorisu.gazette/.MainActivity
+sleep 60
+"$ADB" -s "$SERIAL" exec-out screencap -p > "$SCREENS/today.png"
+"$ADB" -s "$SERIAL" shell am force-stop io.github.damorisu.gazette
+"$ADB" -s "$SERIAL" shell am start -W -n io.github.damorisu.gazette/.MainActivity --ez open_first true
+sleep 20
+"$ADB" -s "$SERIAL" exec-out screencap -p > "$SCREENS/open.png"
+"$ADB" -s "$SERIAL" logcat -d > "$SCREENS/logcat.txt"
+if grep -q 'FATAL EXCEPTION' "$SCREENS/logcat.txt"; then echo "앱 충돌을 발견했습니다" >&2; exit 1; fi
