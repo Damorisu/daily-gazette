@@ -226,3 +226,42 @@ fn immediate_rewards_expire_and_ignore_future_events() {
     assert_eq!(score(&[event(0, Action::Less, 0)]), plain);
     assert_eq!(score(&[event(0, Action::Less, DAY + 11)]), plain);
 }
+
+#[test]
+fn trends_ignore_metadata_and_category_tokens_but_keep_title_and_body_words() {
+    let now = 30 * DAY;
+    let items: Vec<Item> = (0..700)
+        .map(|i| {
+            let mut it = item(
+                i,
+                &format!("Robotics AI experiment{i} cs.ai stat.ml cs lg"),
+                now - 1,
+            );
+            it.kind = Kind::Paper;
+            it.sources = vec!["metadataonly".into()];
+            it.categories = vec!["cs.AI".into(), "cs.LG".into()];
+            it.text = "Robotics robotics discovery 트랜스포머".into();
+            it
+        })
+        .collect();
+    let analysis = Analysis::build(&items);
+    let trends = trend::trending(&items, &analysis, now, 100);
+    for excluded in [
+        "cs",
+        "cs.ai",
+        "cs.lg",
+        "lg",
+        "stat.ml",
+        "ml",
+        "metadataonly",
+        "트랜",
+    ] {
+        assert!(!trends.iter().any(|t| t.term == excluded), "{excluded}");
+    }
+    for included in ["robotics", "ai", "discovery", "트랜스포머"] {
+        assert!(
+            trends.iter().any(|t| t.term == included && t.count == 700),
+            "{included}"
+        );
+    }
+}

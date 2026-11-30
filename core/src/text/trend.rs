@@ -1,4 +1,7 @@
-use super::{Analysis, token::TokenKind};
+use super::{
+    Analysis,
+    token::{TokenKind, tokenize},
+};
 use crate::{item::Item, time::DAY};
 use std::collections::{HashMap, HashSet};
 
@@ -12,16 +15,18 @@ pub struct Trend {
 pub fn trending(items: &[Item], analysis: &Analysis, now: i64, k: usize) -> Vec<Trend> {
     let start = now.saturating_sub(DAY);
     let first_day = start.div_euclid(DAY);
-    let mut counts: HashMap<&str, (usize, HashMap<i64, usize>)> = HashMap::new();
-    for (i, item) in items.iter().enumerate() {
+    let mut counts: HashMap<String, (usize, HashMap<i64, usize>)> = HashMap::new();
+    for item in items {
         if item.published > now {
             continue;
         }
         let day = item.published.div_euclid(DAY);
-        let words: HashSet<&str> = analysis.tokens[i]
-            .iter()
+        let words: HashSet<String> = tokenize(&item.title)
+            .into_iter()
+            .chain(tokenize(&item.text))
             .filter(|t| t.kind == TokenKind::Word)
-            .map(|t| t.text.as_str())
+            .filter(|t| trend_word(&t.text))
+            .map(|t| t.text)
             .collect();
         for word in words {
             let entry = counts.entry(word).or_default();
@@ -40,8 +45,8 @@ pub fn trending(items: &[Item], analysis: &Analysis, now: i64, k: usize) -> Vec<
             Trend {
                 term: analysis
                     .vocab
-                    .id(word)
-                    .map_or(word, |id| analysis.vocab.surface(id))
+                    .id(&word)
+                    .map_or(word.as_str(), |id| analysis.vocab.surface(id))
                     .to_string(),
                 count,
                 z: (count as f64 - mean) / (mean + 1.0).sqrt(),
@@ -51,4 +56,16 @@ pub fn trending(items: &[Item], analysis: &Analysis, now: i64, k: usize) -> Vec<
     out.sort_by(|a, b| b.z.total_cmp(&a.z).then(a.term.cmp(&b.term)));
     out.truncate(k);
     out
+}
+
+fn trend_word(word: &str) -> bool {
+    let category = word.split_once('.').is_some_and(|(prefix, suffix)| {
+        prefix.len() >= 2
+            && suffix.len() == 2
+            && prefix
+                .bytes()
+                .chain(suffix.bytes())
+                .all(|b| b.is_ascii_lowercase())
+    });
+    !category && !(word.len() <= 2 && word.bytes().all(|b| b.is_ascii_lowercase()) && word != "ai")
 }
