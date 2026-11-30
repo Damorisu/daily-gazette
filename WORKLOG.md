@@ -116,5 +116,5 @@
   - `app/`: Slint 1.19.x(`backend-android-activity-06`, `renderer-femtovg`, Royalty-free 2.0 표시용 `AboutSlint`) 화면, `ureq` 3 + `rustls`(`ring`·`webpki-roots`) 병렬 받기, 프로세스 전역 엔진, 백업 파일 내보내기·가져오기, Mac 데스크톱 미리보기(`cargo run -p gazette-app -- --data <폴더>`), 직접 JNI 경계(`app/src/android.rs`, 유일한 `unsafe`)를 구성했다. `core/`와 `cli/`는 외부 크레이트 없이 유지했다.
   - `android/`·스크립트·CI: `NativeActivity` 매니페스트와 최소 Java 연결(`Native`, `RefreshJob`, `GazetteWidget`, `WidgetService`, `WidgetOpenActivity`, `BackupActivity`)로 홈 화면 위젯(오늘 상위 8개)과 SAF 백업을 붙이고, APK 빌드·에뮬레이터·CI/릴리스 구성을 `libgazette.so`와 `NativeActivity` 기준으로 고쳤다.
   - 코어·문서: 떠오르는 키워드는 제목 기준·비교 기간 기록 3일 이상일 때만 표시한다. `README.md`와 `PLAN.md`(0·1·5·6·7·8·10장)를 새 구조와 의존성에 맞게 고쳤고, 7단계(선택)는 위젯·백업 구현, iCloud·Mac 앱 해당 없음, EPUB 내보내기 미진행으로 닫았다.
-- 확인: 로컬 fmt·clippy·워크스페이스 테스트 124개를 통과했다. JNI 호스트 검사를 새 앱 라이브러리로 전환했고 가져오기 중단 복구 테스트를 추가해 앱 테스트 6개를 통과했다. CI 확인 예정. CI 수정 1회: Ubuntu의 fontconfig 개발 패키지 누락을 고치고 호스트 라이브러리를 설치하며 데스크톱 렌더러를 FemtoVG로 고정했다.
+- 확인: 로컬 fmt·clippy·워크스페이스 테스트 124개를 통과했다. JNI 호스트 검사를 새 앱 라이브러리로 전환했고 가져오기 중단 복구 테스트를 추가해 앱 테스트 6개를 통과했다. CI 확인 예정. CI 수정 2회: Android ARM64의 unsigned char ABI에 맞춰 JNI 문자열 포인터를 c_char로 바꾸고 매크로의 중첩 unsafe 경고를 처리했다. CI 수정 1회: Ubuntu의 fontconfig 개발 패키지 누락을 고치고 호스트 라이브러리를 설치하며 데스크톱 렌더러를 FemtoVG로 고정했다.
 - 남은 일: 6단계 완료 조건인 사용자 실기기 설치와 일주일 사용, 릴리스 서명 키의 별도 안전한 백업.

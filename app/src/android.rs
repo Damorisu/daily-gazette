@@ -178,9 +178,11 @@ mod platform {
     }
 
     macro_rules! jni {
-        ($env:expr, $index:expr, $signature:ty) => {
-            unsafe { transmute::<*const c_void, $signature>(function($env, $index)) }
-        };
+        ($env:expr, $index:expr, $signature:ty) => {{
+            #[allow(unused_unsafe)]
+            let pointer = unsafe { transmute::<*const c_void, $signature>(function($env, $index)) };
+            pointer
+        }};
     }
 
     unsafe fn method(
@@ -193,13 +195,22 @@ mod platform {
         let get = jni!(
             env,
             if static_method { 113 } else { 33 },
-            unsafe extern "C" fn(Env, JObject, *const i8, *const i8) -> JObject
+            unsafe extern "C" fn(
+                Env,
+                JObject,
+                *const std::ffi::c_char,
+                *const std::ffi::c_char,
+            ) -> JObject
         );
         unsafe { get(env, class, name.as_ptr(), signature.as_ptr()) }
     }
 
     unsafe fn class(env: Env, name: &std::ffi::CStr) -> JObject {
-        let find = jni!(env, 6, unsafe extern "C" fn(Env, *const i8) -> JObject);
+        let find = jni!(
+            env,
+            6,
+            unsafe extern "C" fn(Env, *const std::ffi::c_char) -> JObject
+        );
         unsafe { find(env, name.as_ptr()) }
     }
 
