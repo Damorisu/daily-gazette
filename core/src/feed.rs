@@ -11,9 +11,9 @@ pub const MAX_LIMIT: usize = 200;
 
 const SIGNAL_LABELS: [(&str, &str); 5] = [
     ("hn.points", "HN"),
-    ("hf.upvotes", "▲"),
+    ("hf.upvotes", "추천"),
     ("hf.trending", "트렌드"),
-    ("hf.likes", "♥"),
+    ("hf.likes", "좋아요"),
     ("hn.comments", "댓글"),
 ];
 
