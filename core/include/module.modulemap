@@ -1,4 +1,0 @@
-module GazetteCore {
-    header "gazette.h"
-    export *
-}
