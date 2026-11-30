@@ -91,3 +91,4 @@
 
 - CI·배포: Android 빌드와 API 35 에뮬레이터 작업, Release 서명 APK 첨부를 구성했다. 릴리스 versionCode는 워크플로별 실행 번호 충돌을 피하도록 빌드 스크립트의 분 단위 시각을 쓴다. 키는 무시된 build/keys/와 GitHub Secrets에 보관한다.
 - 검토: JNI 응답 배열 생성·쓰기 예외를 확인하고 지운다. 에뮬레이터 검사는 실제 카드와 외부 Chrome 실행을 확인하고 실패 때도 logcat을 보존한다. 삭제된 iOS 빌드·시뮬레이터 스크립트는 scripts 묶음에 넣었다.
+- CI 수정 1회: API 35 실행에서 JobScheduler 연결 조건에 필요한 ACCESS_NETWORK_STATE 누락으로 시작이 실패했다. Manifest 권한 한 줄을 추가했다. APK 빌드와 Rust 검사는 통과했다.
