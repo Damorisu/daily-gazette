@@ -155,8 +155,40 @@ fn card(value: &Value) -> Card {
     }
 }
 
+#[derive(Debug, PartialEq)]
+enum BackAction {
+    Settings,
+    Filter,
+    Pass,
+}
+
+fn back_action(settings: bool, search: &str, tag: &str) -> BackAction {
+    if settings {
+        BackAction::Settings
+    } else if !search.is_empty() || !tag.is_empty() {
+        BackAction::Filter
+    } else {
+        BackAction::Pass
+    }
+}
+
+fn notice(window: &MainWindow, message: String, error: bool) {
+    window.set_status_error(error);
+    window.set_status(message.into());
+    let id = window.get_notice_id().wrapping_add(1);
+    window.set_notice_id(id);
+    let weak = window.as_weak();
+    slint::Timer::single_shot(Duration::from_secs(if error { 5 } else { 3 }), move || {
+        if let Some(w) = weak.upgrade()
+            && w.get_notice_id() == id
+        {
+            w.set_status("".into());
+        }
+    });
+}
+
 fn load(window: &MainWindow, engine: Arc<Engine>, generation: Arc<AtomicU64>, tag: Option<String>) {
-    load_page(window, engine, generation, tag, false);
+    load_page(window, engine, generation, tag, false, true);
 }
 
 fn load_page(
@@ -165,6 +197,7 @@ fn load_page(
     generation: Arc<AtomicU64>,
     tag: Option<String>,
     refresh_after: bool,
+    reset_scroll: bool,
 ) {
     let tabs = ["today", "papers", "models", "news", "saved"];
     window.set_ranked_list(false);
@@ -205,6 +238,9 @@ fn load_page(
                                 .map(card)
                                 .collect::<Vec<_>>(),
                         )));
+                        if reset_scroll {
+                            window.invoke_scroll_top(false);
+                        }
                         window.set_trends(strings(
                             page.array_at("trending")
                                 .unwrap_or(&[])
@@ -212,7 +248,7 @@ fn load_page(
                                 .filter_map(|v| v.str_at("term").map(str::to_string)),
                         ));
                     }
-                    Err(error) => window.set_status(error.into()),
+                    Err(error) => notice(&window, error, true),
                 }
                 if refresh_after {
                     refresh_automatically(&window);
@@ -223,6 +259,7 @@ fn load_page(
 }
 
 fn config_to_window(window: &MainWindow, config: &Config) {
+    window.set_theme(config.theme.clone().into());
     window.set_keywords(config.keywords.join(", ").into());
     window.set_categories(config.arxiv_categories.join(", ").into());
     window.set_hf_papers(config.hf_papers);
@@ -254,10 +291,15 @@ fn update_config(
             if let Some(w) = weak.upgrade() {
                 match result {
                     Ok(config) => {
-                        config_to_window(&w, &config);
-                        w.set_status("설정을 저장했습니다".into());
+                        w.set_feeds(strings(
+                            config
+                                .feeds
+                                .iter()
+                                .map(|f| format!("{} · {}", f.name, f.url)),
+                        ));
+                        notice(&w, "설정을 저장했습니다".into(), false);
                     }
-                    Err(e) => w.set_status(e.into()),
+                    Err(e) => notice(&w, e, true),
                 }
             }
         });
@@ -283,7 +325,7 @@ fn reload_config(window: &MainWindow, engine: Arc<Engine>, refresh: bool) {
                             refresh_automatically(&window);
                         }
                     }
-                    Err(e) => window.set_status(e.into()),
+                    Err(e) => notice(&window, e, true),
                 }
             }
         });
@@ -319,7 +361,12 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
     let g = generation.clone();
     window.on_query(move || {
         if let Some(w) = weak.upgrade() {
-            load(&w, e.clone(), g.clone(), None);
+            load(
+                &w,
+                e.clone(),
+                g.clone(),
+                (!w.get_active_tag().is_empty()).then(|| w.get_active_tag().to_string()),
+            );
         }
     });
     let weak = window.as_weak();
@@ -328,6 +375,7 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
     window.on_tag(move |tag| {
         if let Some(w) = weak.upgrade() {
             w.set_search("".into());
+            w.set_active_tag(tag.clone());
             load(&w, e.clone(), g.clone(), Some(tag.into()));
         }
     });
@@ -374,17 +422,24 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
                     w.set_busy(false);
                     match result {
                         Ok(report) => {
-                            load(&w, e, g, None);
-                            w.set_status(
+                            load(
+                                &w,
+                                e,
+                                g,
+                                (!w.get_active_tag().is_empty())
+                                    .then(|| w.get_active_tag().to_string()),
+                            );
+                            notice(
+                                &w,
                                 format!(
                                     "받기 완료 · 새 소식 {}개 · 오류 {}곳",
                                     report.i64_at("new").unwrap_or(0),
                                     report.array_at("failures").unwrap_or(&[]).len()
-                                )
-                                .into(),
+                                ),
+                                report.array_at("failures").is_some_and(|f| !f.is_empty()),
                             );
                         }
-                        Err(error) => w.set_status(error.into()),
+                        Err(error) => notice(&w, error, true),
                     }
                 }
             });
@@ -394,6 +449,11 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
     let e = engine.clone();
     let g = generation.clone();
     window.on_action(move |id, action| {
+        let saved_notice = match action.as_str() {
+            "save" => Some("소식을 저장했습니다"),
+            "unsave" => Some("저장을 취소했습니다"),
+            _ => None,
+        };
         let arg = Obj::new()
             .put("item_id", id.to_string())
             .put("action", action.to_string())
@@ -406,8 +466,21 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(w) = weak.upgrade() {
                     match result {
-                        Ok(_) => load(&w, e, g, None),
-                        Err(error) => w.set_status(error.into()),
+                        Ok(_) => {
+                            load_page(
+                                &w,
+                                e,
+                                g,
+                                (!w.get_active_tag().is_empty())
+                                    .then(|| w.get_active_tag().to_string()),
+                                false,
+                                false,
+                            );
+                            if let Some(message) = saved_notice {
+                                notice(&w, message.into(), false);
+                            }
+                        }
+                        Err(error) => notice(&w, error, true),
                     }
                 }
             });
@@ -427,7 +500,7 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
     });
     let weak = window.as_weak();
     let e = engine.clone();
-    window.on_save_config(move || {
+    window.on_save_config(move |fields| {
         if let Some(w) = weak.upgrade() {
             let split = |s: SharedString| {
                 s.split(',')
@@ -444,11 +517,26 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
                 w.get_hf_spaces(),
                 w.get_hacker_news(),
             );
-            update_config(&w, e.clone(), move |c| {
-                c.keywords = keywords;
-                c.arxiv_categories = categories;
+            let theme = w.get_theme().to_string();
+            let result = e.with_core(|core| {
+                let mut c = core.config().clone();
+                if fields {
+                    c.keywords = keywords;
+                    c.arxiv_categories = categories;
+                }
+                c.theme = theme;
                 (c.hf_papers, c.hf_models, c.hf_spaces, c.hacker_news) = flags;
+                if &c == core.config() {
+                    return Ok(false);
+                }
+                core.set_config(c)?;
+                Ok(true)
             });
+            match result {
+                Ok(true) => notice(&w, "설정을 저장했습니다".into(), false),
+                Ok(false) => {}
+                Err(error) => notice(&w, error, true),
+            }
         }
     });
     let weak = window.as_weak();
@@ -458,7 +546,7 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
             let name = w.get_feed_name().trim().to_string();
             let url = w.get_feed_url().trim().to_string();
             if name.is_empty() || !(url.starts_with("https://") || url.starts_with("http://")) {
-                w.set_status("피드 이름과 HTTP 주소를 입력하세요".into());
+                notice(&w, "피드 이름과 HTTP 주소를 입력하세요".into(), true);
                 return;
             }
             update_config(&w, e.clone(), move |c| {
@@ -512,17 +600,40 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
                 };
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = weak.upgrade() {
-                        w.set_status(match result {
-                            Ok(()) => format!("백업: {}", path.display()).into(),
-                            Err(e) => e.into(),
-                        });
+                        match result {
+                            Ok(()) => notice(&w, format!("백업: {}", path.display()), false),
+                            Err(e) => notice(&w, e, true),
+                        }
                         w.invoke_query();
                     }
                 });
             });
         }
     });
-    load_page(&window, engine.clone(), generation, None, !smoke);
+    let weak = window.as_weak();
+    window.on_leave_settings(move || {
+        if let Some(w) = weak.upgrade() {
+            w.invoke_save_config(true);
+            w.set_settings(false);
+        }
+    });
+    let weak = window.as_weak();
+    window.on_back(move || {
+        let Some(w) = weak.upgrade() else {
+            return false;
+        };
+        match back_action(w.get_settings(), &w.get_search(), &w.get_active_tag()) {
+            BackAction::Settings => w.invoke_leave_settings(),
+            BackAction::Filter => {
+                w.set_search("".into());
+                w.set_active_tag("".into());
+                w.invoke_query();
+            }
+            BackAction::Pass => return false,
+        }
+        true
+    });
+    load_page(&window, engine.clone(), generation, None, !smoke, true);
     let resume_timer = slint::Timer::default();
     let weak = window.as_weak();
     resume_timer.start(
@@ -555,6 +666,16 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn back_prioritizes_settings_then_filters_and_passes_otherwise() {
+        use super::{BackAction, back_action};
+        assert_eq!(back_action(true, "agent", "tag"), BackAction::Settings);
+        assert_eq!(back_action(true, "", ""), BackAction::Settings);
+        assert_eq!(back_action(false, "agent", ""), BackAction::Filter);
+        assert_eq!(back_action(false, "", "tag"), BackAction::Filter);
+        assert_eq!(back_action(false, "", ""), BackAction::Pass);
+    }
+
     #[test]
     fn impressions_only_take_five_unfiltered_ranked_cards() {
         let ids = || (0..9).map(|i| i.to_string());
