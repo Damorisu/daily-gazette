@@ -31,9 +31,19 @@ done
 "$ADB" -s "$SERIAL" shell settings put global window_animation_scale 0
 "$ADB" -s "$SERIAL" shell settings put global transition_animation_scale 0
 "$ADB" -s "$SERIAL" shell settings put global animator_duration_scale 0
-"$ADB" -s "$SERIAL" shell wm size 720x1280
-"$ADB" -s "$SERIAL" shell wm density 240
+"$ADB" -s "$SERIAL" shell wm size 1080x2400
+"$ADB" -s "$SERIAL" shell wm density 420
 "$ADB" -s "$SERIAL" shell input keyevent 82
+demo() {
+    "$ADB" -s "$SERIAL" shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null || true
+}
+"$ADB" -s "$SERIAL" shell settings put global sysui_demo_allowed 1 || true
+demo enter
+demo clock -e hhmm 0900
+demo battery -e level 100 -e plugged false
+demo network -e wifi show -e level 4 -e fully true
+demo network -e mobile show -e datatype none -e level 4 -e fully true
+demo notifications -e visible false
 sleep 20
 "$ADB" -s "$SERIAL" install -r "$APK"
 "$ADB" -s "$SERIAL" logcat -c
