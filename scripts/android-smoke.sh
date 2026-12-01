@@ -33,21 +33,10 @@ done
 "$ADB" -s "$SERIAL" shell settings put global animator_duration_scale 0
 "$ADB" -s "$SERIAL" shell input keyevent 82
 sleep 20
-demo() {
-    "$ADB" -s "$SERIAL" shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null || true
-}
 "$ADB" -s "$SERIAL" install -r "$APK"
 "$ADB" -s "$SERIAL" logcat -c
 "$ADB" -s "$SERIAL" shell am start -W -n io.github.damorisu.gazette/android.app.NativeActivity
-for attempt in $(seq 1 25); do sleep 2; done
-"$ADB" -s "$SERIAL" shell settings put global sysui_demo_allowed 1 || true
-demo enter
-demo clock -e hhmm 0900
-demo battery -e level 100 -e plugged false
-demo network -e wifi show -e level 4 -e fully true
-demo network -e mobile show -e datatype none -e level 4 -e fully true
-demo notifications -e visible false
-sleep 10
+for attempt in $(seq 1 30); do sleep 2; done
 "$ADB" -s "$SERIAL" exec-out screencap -p > "$SCREENS/today.png"
 "$ADB" -s "$SERIAL" logcat -d > "$SCREENS/logcat.txt"
 if grep -Ei 'FATAL|panicked' "$SCREENS/logcat.txt"; then echo "앱 충돌을 발견했습니다" >&2; exit 1; fi
