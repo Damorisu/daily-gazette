@@ -11,6 +11,7 @@ pub struct FeedConfig {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
+    pub theme: String,
     pub arxiv_categories: Vec<String>,
     pub hf_papers: bool,
     pub hf_models: bool,
@@ -23,6 +24,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Config {
+            theme: "system".into(),
             arxiv_categories: vec!["cs.CL".into(), "cs.LG".into(), "cs.AI".into()],
             hf_papers: true,
             hf_models: true,
@@ -71,6 +73,7 @@ impl Config {
 
     pub fn to_json(&self) -> Value {
         Obj::new()
+            .put("theme", &self.theme)
             .put("arxiv_categories", self.arxiv_categories.as_slice())
             .put("hf_papers", self.hf_papers)
             .put("hf_models", self.hf_models)
@@ -98,6 +101,12 @@ impl Config {
     pub fn from_json(v: &Value) -> Config {
         let d = Config::default();
         Config {
+            theme: match v.str_at("theme") {
+                Some("light") => "light",
+                Some("dark") => "dark",
+                _ => "system",
+            }
+            .into(),
             arxiv_categories: match v.get("arxiv_categories") {
                 Some(_) => v.strings_at("arxiv_categories"),
                 None => d.arxiv_categories,
@@ -128,6 +137,25 @@ impl Config {
 mod tests {
     use super::*;
     use crate::json;
+
+    #[test]
+    fn theme_round_trips_and_accepts_legacy_config() {
+        for theme in ["system", "light", "dark"] {
+            let c = Config {
+                theme: theme.into(),
+                ..Config::default()
+            };
+            let value = json::parse(&json::to_string(&c.to_json())).unwrap();
+            assert_eq!(value.str_at("theme"), Some(theme));
+            assert_eq!(Config::from_json(&value), c);
+        }
+        for text in [r#"{}"#, r#"{"theme":"invalid"}"#, r#"{"theme":null}"#] {
+            assert_eq!(
+                Config::from_json(&json::parse(text).unwrap()).theme,
+                "system"
+            );
+        }
+    }
 
     #[test]
     fn round_trips_and_fills_defaults() {
