@@ -113,15 +113,17 @@ impl Engine {
                 .collect::<Result<Vec<_>, _>>()
         })?;
         self.with_core(|core| {
+            let mut new = 0usize;
             let failures: Vec<Value> = responses
                 .into_iter()
                 .filter_map(|(response, body)| {
                     let report = core.ingest(&response, &body, now());
+                    new += report.new;
                     report.error.as_ref().map(|_| report.to_json())
                 })
                 .collect();
             core.prune(now())?;
-            Ok(Obj::new().put("failures", failures).build())
+            Ok(Obj::new().put("failures", failures).put("new", new).build())
         })
     }
 

@@ -37,6 +37,8 @@ impl Default for Weights {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ranked {
+    pub impression_days: usize,
+    pub seen_multiplier: f64,
     pub exploration: bool,
     pub index: usize,
     pub score: f64,
@@ -53,6 +55,18 @@ pub fn tau(kind: Kind) -> i64 {
         Kind::Paper => 3 * DAY,
         Kind::Model | Kind::Space => 14 * DAY,
     }
+}
+
+fn jitter(seed: i64, id: &str) -> f64 {
+    let mut x = seed as u64;
+    for byte in id.bytes() {
+        x = (x ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+    }
+    x = x.wrapping_add(0x9e3779b97f4a7c15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
+    x ^= x >> 31;
+    0.04 * ((x >> 11) as f64 / (1u64 << 53) as f64)
 }
 
 pub fn family(kind: Kind) -> &'static str {
@@ -180,6 +194,43 @@ pub fn personalized(
         .enumerate()
         .map(|(i, it)| (it.id.as_str(), i))
         .collect();
+    let mut days: HashMap<usize, HashSet<i64>> = HashMap::new();
+    let mut opened = HashSet::new();
+    let mut seed = None;
+    for event in events.iter().filter(|e| e.at <= now) {
+        if event.action == crate::events::Action::Impression {
+            seed = Some(seed.map_or(event.at, |s: i64| s.max(event.at)));
+        }
+        if now.saturating_sub(event.at) >= 14 * DAY {
+            continue;
+        }
+        let Some(&i) = indices.get(event.item_id.as_str()) else {
+            continue;
+        };
+        match event.action {
+            crate::events::Action::Impression => {
+                days.entry(i).or_default().insert(event.at.div_euclid(DAY));
+            }
+            crate::events::Action::Open => {
+                opened.insert(i);
+            }
+            _ => {}
+        }
+    }
+    let seen: Vec<(usize, f64)> = candidates
+        .iter()
+        .map(|i| {
+            let k = days.get(i).map_or(0, HashSet::len);
+            (
+                k,
+                0.5f64.powi(k as i32).max(0.1) * if opened.contains(i) { 0.5 } else { 1.0 },
+            )
+        })
+        .collect();
+    let noise: Vec<f64> = candidates
+        .iter()
+        .map(|&i| jitter(seed.unwrap_or(0), &items[i].id))
+        .collect();
     let mut negatives = HashSet::new();
     let mut positives = HashSet::new();
     for event in events
@@ -199,7 +250,7 @@ pub fn personalized(
             _ => {}
         }
     }
-    for cand in &mut cands {
+    for (c, cand) in cands.iter_mut().enumerate() {
         let negative = negatives
             .iter()
             .any(|&i| analysis.similarity(cand.index, i) >= 0.5);
@@ -212,6 +263,7 @@ pub fn personalized(
         if positive {
             cand.score = (cand.score + 0.1).min(1.0);
         }
+        cand.score = cand.score * seen[c].1 + noise[c];
     }
     let limits = Limits {
         lambda: weights.lambda,
@@ -249,7 +301,11 @@ pub fn personalized(
                 (0..cands.len())
                     .filter(available)
                     .filter(|&c| parts[c].0 < median)
-                    .max_by(|&a, &b| parts[a].1.total_cmp(&parts[b].1).then(b.cmp(&a)))
+                    .max_by(|&a, &b| {
+                        (parts[a].1 * seen[a].1 + noise[a])
+                            .total_cmp(&(parts[b].1 * seen[b].1 + noise[b]))
+                            .then(b.cmp(&a))
+                    })
             } else {
                 None
             };
@@ -262,6 +318,8 @@ pub fn personalized(
         .map(|(c, exploration)| {
             let (n, p, f) = parts[c];
             Ranked {
+                impression_days: seen[c].0,
+                seen_multiplier: seen[c].1,
                 exploration,
                 index: cands[c].index,
                 score: cands[c].score,
@@ -292,12 +350,111 @@ mod tests {
     }
 
     #[test]
+    fn impressions_rotate_top_cards_and_seed_is_repeatable() {
+        use crate::events::{Action, Event};
+        let items: Vec<_> = (0..40)
+            .map(|i| {
+                let mut it = item(
+                    &format!("item-{i}"),
+                    Kind::News,
+                    &format!("topic{i} report{i}"),
+                    0,
+                );
+                it.sources = vec![format!("source{i}")];
+                it
+            })
+            .collect();
+        let analysis = Analysis::build(&items);
+        let model = learn::Model::train(&items, &analysis, &[]);
+        let rank = |events: &[Event]| {
+            personalized(
+                &items,
+                &analysis,
+                &[],
+                Weights::default(),
+                HOUR,
+                5,
+                |_| true,
+                &model,
+                events,
+            )
+        };
+        let before = rank(&[]);
+        let events: Vec<_> = before
+            .iter()
+            .map(|r| Event {
+                item_id: items[r.index].id.clone(),
+                action: Action::Impression,
+                at: 1,
+            })
+            .collect();
+        let after = rank(&events);
+        assert!(
+            after
+                .iter()
+                .filter(|r| before.iter().any(|b| b.index == r.index))
+                .count()
+                <= 1
+        );
+        assert_eq!(after, rank(&events));
+        let mut changed = events.clone();
+        for e in &mut changed {
+            e.at = 2;
+        }
+        assert_ne!(
+            after.iter().map(|r| r.index).collect::<Vec<_>>(),
+            rank(&changed).iter().map(|r| r.index).collect::<Vec<_>>()
+        );
+        let opened = vec![Event {
+            item_id: items[before[0].index].id.clone(),
+            action: Action::Open,
+            at: 1,
+        }];
+        assert!(!rank(&opened).iter().any(|r| r.index == before[0].index));
+    }
+
+    #[test]
+    fn seen_days_are_distinct_recent_and_capped() {
+        use crate::events::{Action, Event};
+        let items = vec![item("one", Kind::News, "one", 20 * DAY)];
+        let analysis = Analysis::build(&items);
+        let model = learn::Model::train(&items, &analysis, &[]);
+        let mut events: Vec<_> = (0..=20)
+            .map(|d| Event {
+                item_id: "one".into(),
+                action: Action::Impression,
+                at: d * DAY,
+            })
+            .collect();
+        events.push(events[20].clone());
+        events.push(Event {
+            item_id: "one".into(),
+            action: Action::Open,
+            at: 20 * DAY,
+        });
+        let got = personalized(
+            &items,
+            &analysis,
+            &[],
+            Weights::default(),
+            20 * DAY,
+            1,
+            |_| true,
+            &model,
+            &events,
+        );
+        assert_eq!(got[0].impression_days, 14);
+        assert_eq!(got[0].seen_multiplier, 0.05);
+    }
+
+    #[test]
     fn freshness_decays_by_kind_and_ignores_future_dates() {
         let news = item("n", Kind::News, "n", 0);
         assert!((freshness(&news, 12 * HOUR) - (-1.0f64).exp()).abs() < 1e-12);
         assert_eq!(freshness(&item("f", Kind::News, "f", 100), 0), 1.0);
         let mut model = item("m", Kind::Model, "m", -14 * DAY);
         model.last_seen = 0;
+        model.first_seen = 0;
         assert!((freshness(&model, 0) - (-1.0f64).exp()).abs() < 1e-12);
         assert!(is_candidate(&model, DAY) && !is_candidate(&model, 3 * DAY));
         assert!(!is_candidate(&item("o", Kind::Paper, "o", 0), 4 * DAY));
