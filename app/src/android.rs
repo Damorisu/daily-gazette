@@ -449,6 +449,8 @@ mod platform {
             use slint::android::android_activity::{MainEvent, PollEvent};
             if matches!(event, PollEvent::Main(MainEvent::Resume { .. })) {
                 crate::ui::notify_resume();
+            } else if matches!(event, PollEvent::Main(MainEvent::Pause)) {
+                crate::ui::notify_pause();
             }
         })
         .expect("Slint Android 초기화 실패");

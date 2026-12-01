@@ -36,7 +36,7 @@ impl Source {
             name: "arXiv".into(),
             kind: SourceKind::Arxiv,
             url: format!("https://rss.arxiv.org/rss/{}", categories.join("+")),
-            min_interval: 6 * HOUR,
+            min_interval: HOUR,
         }
     }
 
@@ -46,7 +46,7 @@ impl Source {
             name: "Hugging Face Daily Papers".into(),
             kind: SourceKind::HfPapers,
             url: "https://huggingface.co/api/daily_papers".into(),
-            min_interval: 2 * HOUR,
+            min_interval: 15 * MINUTE,
         }
     }
 
@@ -56,7 +56,7 @@ impl Source {
             name: "Hugging Face 트렌딩 모델".into(),
             kind: SourceKind::HfModels,
             url: "https://huggingface.co/api/models?sort=trendingScore&limit=50".into(),
-            min_interval: 3 * HOUR,
+            min_interval: 15 * MINUTE,
         }
     }
 
@@ -66,7 +66,7 @@ impl Source {
             name: "Hugging Face 트렌딩 스페이스".into(),
             kind: SourceKind::HfSpaces,
             url: "https://huggingface.co/api/spaces?sort=trendingScore&limit=30".into(),
-            min_interval: 3 * HOUR,
+            min_interval: 15 * MINUTE,
         }
     }
 
@@ -76,7 +76,7 @@ impl Source {
             name: "Hacker News".into(),
             kind: SourceKind::HackerNews,
             url: "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=30".into(),
-            min_interval: 30 * MINUTE,
+            min_interval: 5 * MINUTE,
         }
     }
 
@@ -86,7 +86,7 @@ impl Source {
             name: name.to_string(),
             kind: SourceKind::Feed(kind),
             url: feed_url.to_string(),
-            min_interval: HOUR,
+            min_interval: 15 * MINUTE,
         }
     }
 

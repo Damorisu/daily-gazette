@@ -9,9 +9,10 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::{
     path::Path,
     sync::{
-        Arc,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
+    time::{Duration, Instant},
 };
 
 slint::slint! {
@@ -20,9 +21,47 @@ slint::slint! {
 }
 
 static RESUMED: AtomicBool = AtomicBool::new(false);
+static RESUME_REFRESH: AtomicBool = AtomicBool::new(false);
+static PAUSED_AT: Mutex<Option<Instant>> = Mutex::new(None);
+static IMPRESSION_IDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static UI_ENGINE: OnceLock<Arc<Engine>> = OnceLock::new();
+const RESUME_REFRESH_AFTER: Duration = Duration::from_secs(5 * 60);
+
+fn resume_refresh_due(elapsed: Duration) -> bool {
+    elapsed >= RESUME_REFRESH_AFTER
+}
 
 pub fn notify_resume() {
+    let paused = PAUSED_AT.lock().unwrap().take();
+    RESUME_REFRESH.store(
+        paused.is_some_and(|at| resume_refresh_due(at.elapsed())),
+        Ordering::SeqCst,
+    );
     RESUMED.store(true, Ordering::SeqCst);
+}
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn notify_pause() {
+    *PAUSED_AT.lock().unwrap() = Some(Instant::now());
+    let ids = IMPRESSION_IDS.lock().unwrap().clone();
+    if let Some(engine) = UI_ENGINE.get() {
+        for id in ids {
+            let arg = Obj::new()
+                .put("item_id", id)
+                .put("action", "impression")
+                .build();
+            let _ = engine.call(Op::Event, json::to_string(&arg).as_bytes());
+        }
+    }
+}
+
+fn update_impression_ids(
+    tab: i32,
+    search: &str,
+    has_tag: bool,
+    ids: impl IntoIterator<Item = String>,
+) {
+    *IMPRESSION_IDS.lock().unwrap() = impression_ids(tab, search, has_tag, ids);
 }
 
 const SEEN_TOP: usize = 5;
@@ -117,8 +156,19 @@ fn card(value: &Value) -> Card {
 }
 
 fn load(window: &MainWindow, engine: Arc<Engine>, generation: Arc<AtomicU64>, tag: Option<String>) {
+    load_page(window, engine, generation, tag, false);
+}
+
+fn load_page(
+    window: &MainWindow,
+    engine: Arc<Engine>,
+    generation: Arc<AtomicU64>,
+    tag: Option<String>,
+    refresh_after: bool,
+) {
     let tabs = ["today", "papers", "models", "news", "saved"];
     window.set_ranked_list(false);
+    update_impression_ids(4, "", false, Vec::new());
     let ranked = (0..4).contains(&window.get_tab())
         && window.get_search().trim().is_empty()
         && tag.is_none();
@@ -139,6 +189,15 @@ fn load(window: &MainWindow, engine: Arc<Engine>, generation: Arc<AtomicU64>, ta
                 match result {
                     Ok(page) => {
                         window.set_ranked_list(ranked);
+                        update_impression_ids(
+                            if ranked { 0 } else { 4 },
+                            "",
+                            false,
+                            page.array_at("items")
+                                .unwrap_or(&[])
+                                .iter()
+                                .filter_map(|item| item.str_at("id").map(str::to_string)),
+                        );
                         window.set_cards(ModelRc::new(VecModel::from(
                             page.array_at("items")
                                 .unwrap_or(&[])
@@ -154,6 +213,9 @@ fn load(window: &MainWindow, engine: Arc<Engine>, generation: Arc<AtomicU64>, ta
                         ));
                     }
                     Err(error) => window.set_status(error.into()),
+                }
+                if refresh_after {
+                    refresh_automatically(&window);
                 }
             }
         });
@@ -202,35 +264,25 @@ fn update_config(
     });
 }
 
-fn refresh_when_due(window: &MainWindow, engine: Arc<Engine>, record: bool) {
-    let weak = window.as_weak();
-    std::thread::spawn(move || {
-        if engine.refresh_due() {
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Some(window) = weak.upgrade() {
-                    window.set_record_impressions(record);
-                    window.invoke_refresh(false);
-                    window.set_record_impressions(true);
-                }
-            });
-        } else if record {
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Some(window) = weak.upgrade() {
-                    window.invoke_query();
-                }
-            });
-        }
-    });
+fn refresh_automatically(window: &MainWindow) {
+    window.set_record_impressions(false);
+    window.invoke_refresh(false);
+    window.set_record_impressions(true);
 }
 
-fn reload_config(window: &MainWindow, engine: Arc<Engine>) {
+fn reload_config(window: &MainWindow, engine: Arc<Engine>, refresh: bool) {
     let weak = window.as_weak();
     std::thread::spawn(move || {
         let result = engine.with_core(|core| Ok(core.config().clone()));
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(window) = weak.upgrade() {
                 match result {
-                    Ok(config) => config_to_window(&window, &config),
+                    Ok(config) => {
+                        config_to_window(&window, &config);
+                        if refresh {
+                            refresh_automatically(&window);
+                        }
+                    }
                     Err(e) => window.set_status(e.into()),
                 }
             }
@@ -258,9 +310,10 @@ pub fn run(dir: &Path, smoke: bool) -> Result<(), String> {
 
 pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> Result<(), String> {
     let engine = engine::global(dir)?;
+    let _ = UI_ENGINE.set(engine.clone());
     let window = MainWindow::new().map_err(|e| e.to_string())?;
     let generation = Arc::new(AtomicU64::new(0));
-    reload_config(&window, engine.clone());
+    reload_config(&window, engine.clone(), false);
     let weak = window.as_weak();
     let e = engine.clone();
     let g = generation.clone();
@@ -469,10 +522,7 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
             });
         }
     });
-    load(&window, engine.clone(), generation, None);
-    if !smoke {
-        refresh_when_due(&window, engine.clone(), false);
-    }
+    load_page(&window, engine.clone(), generation, None, !smoke);
     let resume_timer = slint::Timer::default();
     let weak = window.as_weak();
     resume_timer.start(
@@ -482,8 +532,11 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
             if RESUMED.swap(false, Ordering::SeqCst)
                 && let Some(w) = weak.upgrade()
             {
-                reload_config(&w, engine.clone());
-                refresh_when_due(&w, engine.clone(), true);
+                reload_config(
+                    &w,
+                    engine.clone(),
+                    RESUME_REFRESH.swap(false, Ordering::SeqCst),
+                );
             }
         },
     );
@@ -514,6 +567,34 @@ mod tests {
         assert!(super::impression_ids(4, "", false, ids()).is_empty());
         assert!(super::impression_ids(0, "agent", false, ids()).is_empty());
         assert!(super::impression_ids(0, "", true, ids()).is_empty());
+    }
+
+    #[test]
+    fn resume_refresh_requires_five_minutes() {
+        use std::time::Duration;
+        for seconds in [0, 1, 299] {
+            assert!(!super::resume_refresh_due(Duration::from_secs(seconds)));
+        }
+        for seconds in [300, 301, 3600] {
+            assert!(super::resume_refresh_due(Duration::from_secs(seconds)));
+        }
+    }
+
+    #[test]
+    fn impression_candidates_replace_and_clear_global_ids() {
+        let ids = || (0..9).map(|i| i.to_string());
+        for tab in 0..4 {
+            super::update_impression_ids(tab, "", false, ids());
+            assert_eq!(
+                *super::IMPRESSION_IDS.lock().unwrap(),
+                vec!["0", "1", "2", "3", "4"]
+            );
+        }
+        for (tab, search, tag) in [(4, "", false), (0, "agent", false), (0, "", true)] {
+            super::update_impression_ids(0, "", false, ids());
+            super::update_impression_ids(tab, search, tag, ids());
+            assert!(super::IMPRESSION_IDS.lock().unwrap().is_empty());
+        }
     }
 
     #[test]

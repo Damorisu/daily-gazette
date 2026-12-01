@@ -7,8 +7,9 @@ public final class RefreshJob extends JobService {
     private volatile JobParameters running;
     public static void schedule(Context context) {
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
-        if (scheduler.getPendingJob(1) == null) scheduler.schedule(new JobInfo.Builder(1, new ComponentName(context, RefreshJob.class))
-            .setPeriodic(3 * 60 * 60 * 1000L).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build());
+        JobInfo pending = scheduler.getPendingJob(1);
+        if (pending == null || pending.getIntervalMillis() != 60 * 60 * 1000L) scheduler.schedule(new JobInfo.Builder(1, new ComponentName(context, RefreshJob.class))
+            .setPeriodic(60 * 60 * 1000L).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build());
     }
     @Override public boolean onStartJob(JobParameters parameters) {
         running = parameters;

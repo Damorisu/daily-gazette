@@ -86,19 +86,6 @@ impl Engine {
         self.with_core(|core| api::call(core, op, arg, &[], now(), false))
     }
 
-    pub fn refresh_due(&self) -> bool {
-        self.with_core(|core| {
-            Ok(core
-                .source_states()
-                .iter()
-                .map(|(_, state)| state.last_fetch)
-                .max()
-                .unwrap_or(0)
-                <= now() - 1800)
-        })
-        .unwrap_or(false)
-    }
-
     pub fn refresh(&self, force: bool) -> Result<Value, String> {
         let _refresh = self.refresh.lock().map_err(|e| e.to_string())?;
         let plan = self.with_core(|core| Ok(core.fetch_plan(now(), force)))?;
