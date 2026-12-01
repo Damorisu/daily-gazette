@@ -71,6 +71,68 @@ export struct Card {
     saved: bool,
     badge: color,
 }
+component CardView inherits Rectangle {
+    in property <Card> card;
+    callback open(string, string);
+    callback action(string, string);
+    callback tag(string);
+    border-radius: 10px;
+    preferred-height: content.preferred-height + 24px + 8px;
+    height: self.preferred-height;
+    background: Theme.background;
+    Rectangle {
+        height: parent.height - 8px;
+        background: Theme.card;
+        border-radius: 10px;
+        ContextMenuArea {
+            TouchArea { clicked => { root.open(root.card.id, root.card.url); } }
+            content := VerticalBox {
+                x: 12px;
+                y: 12px;
+                width: parent.width - 24px;
+                height: self.preferred-height;
+                padding: 0px;
+                spacing: 6px;
+                HorizontalBox {
+                    padding: 0px;
+                    spacing: 8px;
+                    Rectangle {
+                        background: root.card.badge;
+                        border-radius: 4px;
+                        width: 65px;
+                        height: 25px;
+                        Text { text: root.card.kind; color: white; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    Text { text: root.card.meta; color: Theme.secondary; wrap: word-wrap; }
+                }
+                Text {
+                    text: (root.card.saved ? "[저장] " : "") + root.card.title;
+                    font-size: 18px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                    horizontal-alignment: left;
+                    vertical-alignment: top;
+                    max-lines: 3;
+                    overflow: elide;
+                    color: Theme.text;
+                }
+                if root.card.sentence != "": Text { text: root.card.sentence; wrap: word-wrap; color: Theme.text; }
+                if root.card.signals != "": Text { text: root.card.signals; wrap: word-wrap; color: Theme.secondary; }
+                if root.card.tags.length > 0: ChipRow {
+                    terms: root.card.tags;
+                    selected(tag) => { root.tag(tag); }
+                }
+            }
+            Menu {
+                MenuItem { title: root.card.saved ? "저장 취소" : "저장"; activated => { root.action(root.card.id, root.card.saved ? "unsave" : "save"); } }
+                MenuItem { title: "이런 것 더"; activated => { root.action(root.card.id, "more"); } }
+                MenuItem { title: "이런 것 덜"; activated => { root.action(root.card.id, "less"); } }
+                MenuItem { title: "숨기기"; activated => { root.action(root.card.id, "hide"); } }
+                for link[index] in root.card.links: MenuItem { title: root.card.link-labels[index]; activated => { root.open(root.card.id, link); } }
+            }
+        }
+    }
+}
 export component GazetteWindow inherits Window {
     in-out property <bool> ranked-list: false;
     in-out property <bool> record-impressions: true;
@@ -93,6 +155,8 @@ export component GazetteWindow inherits Window {
     in-out property <string> feed-url;
     in property <[string]> feeds;
     in property <[Card]> cards;
+    private property <int> card-columns: max(1, min(3, floor((root.width - 20px - root.safe-area-insets.left - root.safe-area-insets.right) / 360px)));
+    private property <int> card-rows: ceil(root.cards.length / root.card-columns);
     in property <[string]> trends;
     callback query();
     callback refresh(bool);
@@ -138,62 +202,26 @@ export component GazetteWindow inherits Window {
                 horizontal-scrollbar-policy: always-off;
                 vertical-scrollbar-policy: always-off;
                 vertical-stretch: 1;
-                for card in root.cards: Rectangle {
-                    border-radius: 10px;
-                    height: content.preferred-height + 24px + 8px;
-                    background: Theme.background;
+                for row in root.card-rows: HorizontalLayout {
                     width: parent.width;
-                    Rectangle {
-                        height: parent.height - 8px;
-                        background: Theme.card;
-                        border-radius: 10px;
-                        ContextMenuArea {
-                        TouchArea { clicked => { root.open(card.id, card.url); } }
-                        content := VerticalBox {
-                            x: 12px;
-                            y: 12px;
-                            width: parent.width - 24px;
-                            height: self.preferred-height;
-                            padding: 0px;
-                            spacing: 6px;
-                            HorizontalBox {
-                                padding: 0px;
-                                spacing: 8px;
-                                Rectangle {
-                                    background: card.badge;
-                                    border-radius: 4px;
-                                    width: 65px;
-                                    height: 25px;
-                                    Text { text: card.kind; color: white; horizontal-alignment: center; vertical-alignment: center; }
-                                }
-                                Text { text: card.meta; color: Theme.secondary; wrap: word-wrap; }
-                            }
-                            Text {
-                                text: (card.saved ? "[저장] " : "") + card.title;
-                                font-size: 18px;
-                                font-weight: 700;
-                                wrap: word-wrap;
-                                horizontal-alignment: left;
-                                vertical-alignment: top;
-                                max-lines: 3;
-                                overflow: elide;
-                                color: Theme.text;
-                            }
-                            if card.sentence != "": Text { text: card.sentence; wrap: word-wrap; color: Theme.text; }
-                            if card.signals != "": Text { text: card.signals; wrap: word-wrap; color: Theme.secondary; }
-                            if card.tags.length > 0: ChipRow {
-                                terms: card.tags;
-                                selected(tag) => { root.tag(tag); }
-                            }
+                    height: self.preferred-height;
+                    spacing: 8px;
+                    for column in root.card-columns: VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        if row * root.card-columns + column < root.cards.length: CardView {
+                            min-width: 0px;
+                            horizontal-stretch: 1;
+                            card: root.cards[row * root.card-columns + column];
+                            open(id, url) => { root.open(id, url); }
+                            action(id, action) => { root.action(id, action); }
+                            tag(term) => { root.tag(term); }
                         }
-                        Menu {
-                            MenuItem { title: card.saved ? "저장 취소" : "저장"; activated => { root.action(card.id, card.saved ? "unsave" : "save"); } }
-                            MenuItem { title: "이런 것 더"; activated => { root.action(card.id, "more"); } }
-                            MenuItem { title: "이런 것 덜"; activated => { root.action(card.id, "less"); } }
-                            MenuItem { title: "숨기기"; activated => { root.action(card.id, "hide"); } }
-                            for link[index] in card.links: MenuItem { title: card.link-labels[index]; activated => { root.open(card.id, link); } }
+                        if row * root.card-columns + column >= root.cards.length: Rectangle {
+                            height: 0px;
+                            horizontal-stretch: 1;
                         }
-                    }
                     }
                 }
             }
@@ -206,33 +234,39 @@ export component GazetteWindow inherits Window {
             }
         }
         if root.settings: ScrollView {
-            VerticalBox {
-                AppCheckBox {
-                    text: "밤 모드";
-                    checked: root.night;
-                    toggled => { Palette.color-scheme = self.checked ? ColorScheme.dark : ColorScheme.light; }
+            Rectangle {
+                height: settings-content.preferred-height;
+                settings-content := VerticalBox {
+                    x: (parent.width - self.width) / 2;
+                    width: min(parent.width, 720px);
+                    height: self.preferred-height;
+                    AppCheckBox {
+                        text: "밤 모드";
+                        checked: root.night;
+                        toggled => { Palette.color-scheme = self.checked ? ColorScheme.dark : ColorScheme.light; }
+                    }
+                    Text { text: "카드를 길게 눌러 저장·추천·링크 메뉴를 엽니다."; wrap: word-wrap; color: Theme.secondary; }
+                    Text { text: "관심 키워드 (쉼표로 구분)"; color: Theme.text; }
+                    AppLineEdit { text <=> root.keywords; }
+                    Text { text: "arXiv 카테고리 (쉼표로 구분)"; color: Theme.text; }
+                    AppLineEdit { text <=> root.categories; }
+                    AppCheckBox { text: "허깅페이스 논문"; checked <=> root.hf-papers; }
+                    AppCheckBox { text: "허깅페이스 모델"; checked <=> root.hf-models; }
+                    AppCheckBox { text: "허깅페이스 스페이스"; checked <=> root.hf-spaces; }
+                    AppCheckBox { text: "Hacker News"; checked <=> root.hacker-news; }
+                    AppButton { text: "설정 저장"; clicked => { root.save-config(); } }
+                    for feed[index] in root.feeds: HorizontalBox {
+                        Text { text: feed; wrap: word-wrap; color: Theme.text; }
+                        AppButton { text: "삭제"; clicked => { root.remove-feed(index); } }
+                    }
+                    AppLineEdit { text <=> root.feed-name; placeholder-text: "피드 이름"; }
+                    AppLineEdit { text <=> root.feed-url; placeholder-text: "RSS·Atom https:// 주소"; }
+                    AppButton { text: "피드 추가"; clicked => { root.add-feed(); } }
+                    AppButton { text: "백업 내보내기"; clicked => { root.backup(false); } }
+                    AppButton { text: "백업 가져오기"; clicked => { root.backup(true); } }
+                    AppButton { text: "지금 모두 새로 받기"; enabled: !root.busy; clicked => { root.refresh(true); } }
+                    AboutSlint {}
                 }
-                Text { text: "카드를 길게 눌러 저장·추천·링크 메뉴를 엽니다."; wrap: word-wrap; color: Theme.secondary; }
-                Text { text: "관심 키워드 (쉼표로 구분)"; color: Theme.text; }
-                AppLineEdit { text <=> root.keywords; }
-                Text { text: "arXiv 카테고리 (쉼표로 구분)"; color: Theme.text; }
-                AppLineEdit { text <=> root.categories; }
-                AppCheckBox { text: "허깅페이스 논문"; checked <=> root.hf-papers; }
-                AppCheckBox { text: "허깅페이스 모델"; checked <=> root.hf-models; }
-                AppCheckBox { text: "허깅페이스 스페이스"; checked <=> root.hf-spaces; }
-                AppCheckBox { text: "Hacker News"; checked <=> root.hacker-news; }
-                AppButton { text: "설정 저장"; clicked => { root.save-config(); } }
-                for feed[index] in root.feeds: HorizontalBox {
-                    Text { text: feed; wrap: word-wrap; color: Theme.text; }
-                    AppButton { text: "삭제"; clicked => { root.remove-feed(index); } }
-                }
-                AppLineEdit { text <=> root.feed-name; placeholder-text: "피드 이름"; }
-                AppLineEdit { text <=> root.feed-url; placeholder-text: "RSS·Atom https:// 주소"; }
-                AppButton { text: "피드 추가"; clicked => { root.add-feed(); } }
-                AppButton { text: "백업 내보내기"; clicked => { root.backup(false); } }
-                AppButton { text: "백업 가져오기"; clicked => { root.backup(true); } }
-                AppButton { text: "지금 모두 새로 받기"; enabled: !root.busy; clicked => { root.refresh(true); } }
-                AboutSlint {}
             }
         }
     }
