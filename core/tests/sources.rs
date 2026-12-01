@@ -251,7 +251,7 @@ fn core_plans_ingests_and_persists() {
 
     let plan = core.fetch_plan(NOW + 60, false);
     assert!(!plan.iter().any(|r| r.id == "hn"));
-    let later = core.fetch_plan(NOW + 31 * time::MINUTE, false);
+    let later = core.fetch_plan(NOW + 5 * time::MINUTE + 10, false);
     let hn = later.iter().find(|r| r.id == "hn").unwrap();
     assert!(hn.headers.is_empty() || hn.headers.iter().all(|(k, _)| k != "If-None-Match"));
 
@@ -376,4 +376,17 @@ fn extreme_publication_time_is_skipped_without_overflow() {
     assert!(report.parsed > 0);
     assert!(core.items().is_empty());
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn source_refresh_intervals() {
+    use gazette_core::{item::Kind, sources::Source};
+    assert_eq!(Source::arxiv(&[]).min_interval, 3600);
+    assert_eq!(Source::hf_papers().min_interval, 900);
+    assert_eq!(Source::hf_models().min_interval, 900);
+    assert_eq!(Source::hf_spaces().min_interval, 900);
+    assert_eq!(Source::hacker_news().min_interval, 300);
+    for url in ["https://example.com/rss", "https://example.com/atom"] {
+        assert_eq!(Source::feed("feed", url, Kind::News).min_interval, 900);
+    }
 }
