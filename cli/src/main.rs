@@ -564,8 +564,13 @@ fn rank(core: &Core, args: &Args) {
         print_item(it, &analysis.tags(r.index, TAGS));
         if args.explain {
             println!(
-                "    점수 {:.3} = 관심 {:.2} · 인기 {:.2} · 신선 {:.2}{story}",
-                r.score, r.interest, r.popularity, r.freshness
+                "    점수 {:.3} = 관심 {:.2} · 인기 {:.2} · 신선 {:.2} · 노출 {}일 · 배수 {:.3}{story}",
+                r.score,
+                r.interest,
+                r.popularity,
+                r.freshness,
+                r.impression_days,
+                r.seen_multiplier
             );
         } else if !story.is_empty() {
             println!("   {story}");

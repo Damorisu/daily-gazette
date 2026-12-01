@@ -108,7 +108,10 @@ fn less_halves_score_and_three_hides_lower_topic_ranks() {
     let before = run(&[], &m);
     let after = run(&[event(0, Action::Less, 1)], &m);
     let score = |list: &[rank::Ranked]| list.iter().find(|r| r.index == 1).unwrap().score;
-    assert!((score(&after) - score(&before) * 0.5).abs() < 1e-12);
+    let original = before.iter().find(|r| r.index == 1).unwrap();
+    let base = 0.5 * original.interest + 0.3 * original.popularity + 0.2 * original.freshness;
+    let noise = score(&before) - base;
+    assert!((score(&after) - (base * 0.5 + noise)).abs() < 1e-12);
     let events: Vec<Event> = (0..3)
         .map(|i| event(i, Action::Hide, 1 + i as i64))
         .collect();
