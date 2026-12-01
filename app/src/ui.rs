@@ -101,11 +101,11 @@ fn card(value: &Value) -> Card {
     let text = |key| SharedString::from(value.str_at(key).unwrap_or(""));
     let kind = value.str_at("kind").unwrap_or("");
     let (label, color) = match kind {
-        "paper" => ("논문", slint::Color::from_rgb_u8(80, 93, 190)),
-        "model" => ("모델", slint::Color::from_rgb_u8(25, 133, 111)),
-        "space" => ("스페이스", slint::Color::from_rgb_u8(137, 80, 170)),
-        "post" => ("글", slint::Color::from_rgb_u8(165, 102, 45)),
-        _ => ("뉴스", slint::Color::from_rgb_u8(48, 115, 169)),
+        "paper" => ("논문", slint::Color::from_rgb_u8(88, 86, 214)),
+        "model" => ("모델", slint::Color::from_rgb_u8(36, 138, 61)),
+        "space" => ("스페이스", slint::Color::from_rgb_u8(175, 82, 222)),
+        "post" => ("글", slint::Color::from_rgb_u8(201, 52, 0)),
+        _ => ("뉴스", slint::Color::from_rgb_u8(0, 122, 255)),
     };
     let mut signals = value
         .array_at("signals")
