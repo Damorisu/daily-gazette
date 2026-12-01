@@ -38,6 +38,25 @@ component Chip inherits Rectangle {
     }
     touch := TouchArea { clicked => { root.clicked(); } }
 }
+component ChipRow inherits Rectangle {
+    in property <[string]> terms;
+    callback selected(string);
+    min-width: 0px;
+    height: 40px;
+    vertical-stretch: 0;
+    clip: true;
+    HorizontalBox {
+        x: 0px;
+        width: self.preferred-width;
+        padding: 0px;
+        spacing: 6px;
+        for term in root.terms: Chip {
+            text: term;
+            visible: self.x + self.width <= root.width;
+            clicked => { root.selected(term); }
+        }
+    }
+}
 export struct Card {
     id: string,
     title: string,
@@ -54,8 +73,8 @@ export struct Card {
 }
 export component GazetteWindow inherits Window {
     title: "Daily Gazette";
-    width: 460px;
-    height: 820px;
+    preferred-width: 460px;
+    preferred-height: 820px;
     in-out property <bool> night: Theme.dark;
     in-out property <bool> settings: false;
     in-out property <bool> busy: false;
@@ -84,7 +103,10 @@ export component GazetteWindow inherits Window {
     callback backup(bool);
     background: Theme.background;
     VerticalBox {
-        padding: 10px;
+        padding-top: 10px + root.safe-area-insets.top;
+        padding-bottom: 10px + root.safe-area-insets.bottom;
+        padding-left: 10px + root.safe-area-insets.left;
+        padding-right: 10px + root.safe-area-insets.right;
         spacing: 8px;
         HorizontalBox {
             vertical-stretch: 0;
@@ -101,15 +123,9 @@ export component GazetteWindow inherits Window {
         if !root.settings: VerticalBox {
             padding: 0px;
             spacing: 8px;
-            if root.trends.length > 0: ScrollView {
-                height: 40px;
-                vertical-stretch: 0;
-                HorizontalBox {
-                    width: self.preferred-width;
-                    padding: 0px;
-                    spacing: 6px;
-                    for term in root.trends: Chip { text: term; clicked => { root.search = term; root.query(); } }
-                }
+            if root.trends.length > 0: ChipRow {
+                terms: root.trends;
+                selected(term) => { root.search = term; root.query(); }
             }
             if root.cards.length == 0: Text {
                 text: "아직 소식이 없습니다. 새로고침하거나 검색 조건을 바꿔 보세요.";
@@ -117,6 +133,8 @@ export component GazetteWindow inherits Window {
                 color: Theme.text;
             }
             ListView {
+                horizontal-scrollbar-policy: always-off;
+                vertical-scrollbar-policy: always-off;
                 vertical-stretch: 1;
                 for card in root.cards: Rectangle {
                     border-radius: 10px;
@@ -149,7 +167,7 @@ export component GazetteWindow inherits Window {
                                 Text { text: card.meta; color: Theme.secondary; wrap: word-wrap; }
                             }
                             Text {
-                                text: (card.saved ? "★ " : "") + card.title;
+                                text: (card.saved ? "[저장] " : "") + card.title;
                                 font-size: 18px;
                                 font-weight: 700;
                                 wrap: word-wrap;
@@ -161,16 +179,9 @@ export component GazetteWindow inherits Window {
                             }
                             if card.sentence != "": Text { text: card.sentence; wrap: word-wrap; color: Theme.text; }
                             if card.signals != "": Text { text: card.signals; wrap: word-wrap; color: Theme.secondary; }
-                            if card.tags.length > 0: ScrollView {
-                                height: 40px;
-                                HorizontalBox {
-                                    x: 0px;
-                                    width: self.preferred-width;
-                                    alignment: start;
-                                    padding: 0px;
-                                    spacing: 6px;
-                                    for tag in card.tags: Chip { text: tag; clicked => { root.tag(tag); } }
-                                }
+                            if card.tags.length > 0: ChipRow {
+                                terms: card.tags;
+                                selected(tag) => { root.tag(tag); }
                             }
                         }
                         Menu {
