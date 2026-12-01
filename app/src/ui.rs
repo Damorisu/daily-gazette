@@ -5,7 +5,7 @@ use gazette_core::{
     item::Kind,
     json::{self, Obj, Value},
 };
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::{
     path::Path,
     sync::{
@@ -23,6 +23,20 @@ static RESUMED: AtomicBool = AtomicBool::new(false);
 
 pub fn notify_resume() {
     RESUMED.store(true, Ordering::SeqCst);
+}
+
+const SEEN_TOP: usize = 5;
+
+fn impression_ids(
+    tab: i32,
+    search: &str,
+    has_tag: bool,
+    ids: impl IntoIterator<Item = String>,
+) -> Vec<String> {
+    if !(0..4).contains(&tab) || !search.trim().is_empty() || has_tag {
+        return Vec::new();
+    }
+    ids.into_iter().take(SEEN_TOP).collect()
 }
 
 fn strings(values: impl IntoIterator<Item = String>) -> ModelRc<SharedString> {
@@ -104,6 +118,10 @@ fn card(value: &Value) -> Card {
 
 fn load(window: &MainWindow, engine: Arc<Engine>, generation: Arc<AtomicU64>, tag: Option<String>) {
     let tabs = ["today", "papers", "models", "news", "saved"];
+    window.set_ranked_list(false);
+    let ranked = (0..4).contains(&window.get_tab())
+        && window.get_search().trim().is_empty()
+        && tag.is_none();
     let query = Obj::new()
         .put("tab", tabs[window.get_tab().clamp(0, 4) as usize])
         .put("search", window.get_search().to_string())
@@ -120,6 +138,7 @@ fn load(window: &MainWindow, engine: Arc<Engine>, generation: Arc<AtomicU64>, ta
             if let Some(window) = weak.upgrade() {
                 match result {
                     Ok(page) => {
+                        window.set_ranked_list(ranked);
                         window.set_cards(ModelRc::new(VecModel::from(
                             page.array_at("items")
                                 .unwrap_or(&[])
@@ -183,13 +202,21 @@ fn update_config(
     });
 }
 
-fn refresh_when_due(window: &MainWindow, engine: Arc<Engine>) {
+fn refresh_when_due(window: &MainWindow, engine: Arc<Engine>, record: bool) {
     let weak = window.as_weak();
     std::thread::spawn(move || {
         if engine.refresh_due() {
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(window) = weak.upgrade() {
+                    window.set_record_impressions(record);
                     window.invoke_refresh(false);
+                    window.set_record_impressions(true);
+                }
+            });
+        } else if record {
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(window) = weak.upgrade() {
+                    window.invoke_query();
                 }
             });
         }
@@ -261,12 +288,32 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
         if w.get_busy() {
             return;
         }
+        let ids = if w.get_ranked_list() && w.get_record_impressions() {
+            impression_ids(
+                w.get_tab(),
+                &w.get_search(),
+                false,
+                w.get_cards().iter().map(|c| c.id.to_string()),
+            )
+        } else {
+            Vec::new()
+        };
         w.set_busy(true);
         let weak = w.as_weak();
         let e = e.clone();
         let g = g.clone();
         std::thread::spawn(move || {
-            let result = e.refresh(force);
+            let result = ids
+                .into_iter()
+                .try_for_each(|id| {
+                    let arg = Obj::new()
+                        .put("item_id", id)
+                        .put("action", "impression")
+                        .build();
+                    e.call(Op::Event, json::to_string(&arg).as_bytes())
+                        .map(|_| ())
+                })
+                .and_then(|()| e.refresh(force));
             #[cfg(target_os = "android")]
             crate::android::update_widgets();
             let _ = slint::invoke_from_event_loop(move || {
@@ -277,7 +324,8 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
                             load(&w, e, g, None);
                             w.set_status(
                                 format!(
-                                    "받기 완료 · 오류 {}곳",
+                                    "받기 완료 · 새 소식 {}개 · 오류 {}곳",
+                                    report.i64_at("new").unwrap_or(0),
                                     report.array_at("failures").unwrap_or(&[]).len()
                                 )
                                 .into(),
@@ -423,7 +471,7 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
     });
     load(&window, engine.clone(), generation, None);
     if !smoke {
-        refresh_when_due(&window, engine.clone());
+        refresh_when_due(&window, engine.clone(), false);
     }
     let resume_timer = slint::Timer::default();
     let weak = window.as_weak();
@@ -434,9 +482,8 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
             if RESUMED.swap(false, Ordering::SeqCst)
                 && let Some(w) = weak.upgrade()
             {
-                w.invoke_query();
                 reload_config(&w, engine.clone());
-                refresh_when_due(&w, engine.clone());
+                refresh_when_due(&w, engine.clone(), true);
             }
         },
     );
@@ -455,6 +502,20 @@ pub fn run_with_exit_after(dir: &Path, smoke: bool, exit_after: Option<u64>) -> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn impressions_only_take_five_unfiltered_ranked_cards() {
+        let ids = || (0..9).map(|i| i.to_string());
+        for tab in 0..4 {
+            assert_eq!(
+                super::impression_ids(tab, "", false, ids()),
+                vec!["0", "1", "2", "3", "4"]
+            );
+        }
+        assert!(super::impression_ids(4, "", false, ids()).is_empty());
+        assert!(super::impression_ids(0, "agent", false, ids()).is_empty());
+        assert!(super::impression_ids(0, "", true, ids()).is_empty());
+    }
+
     #[test]
     fn relative_time_boundaries() {
         assert_eq!(super::relative_time(100, 90), "방금");

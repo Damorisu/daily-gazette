@@ -72,6 +72,8 @@ export struct Card {
     badge: color,
 }
 export component GazetteWindow inherits Window {
+    in-out property <bool> ranked-list: false;
+    in-out property <bool> record-impressions: true;
     title: "Daily Gazette";
     preferred-width: 460px;
     preferred-height: 820px;
