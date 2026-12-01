@@ -46,6 +46,7 @@ component ChipRow inherits Rectangle {
     vertical-stretch: 0;
     clip: true;
     HorizontalBox {
+        x: 0px;
         width: self.preferred-width;
         padding: 0px;
         spacing: 6px;
@@ -72,8 +73,8 @@ export struct Card {
 }
 export component GazetteWindow inherits Window {
     title: "Daily Gazette";
-    width: 460px;
-    height: 820px;
+    preferred-width: 460px;
+    preferred-height: 820px;
     in-out property <bool> night: Theme.dark;
     in-out property <bool> settings: false;
     in-out property <bool> busy: false;

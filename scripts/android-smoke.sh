@@ -31,8 +31,6 @@ done
 "$ADB" -s "$SERIAL" shell settings put global window_animation_scale 0
 "$ADB" -s "$SERIAL" shell settings put global transition_animation_scale 0
 "$ADB" -s "$SERIAL" shell settings put global animator_duration_scale 0
-"$ADB" -s "$SERIAL" shell wm size 1080x2400
-"$ADB" -s "$SERIAL" shell wm density 420
 "$ADB" -s "$SERIAL" shell input keyevent 82
 demo() {
     "$ADB" -s "$SERIAL" shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null || true

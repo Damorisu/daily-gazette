@@ -107,7 +107,7 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || test "${PIPESTATUS[1]}" -eq 0
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n gazette -k "system-images;android-35;google_apis;x86_64" --force
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n gazette -k "system-images;android-35;google_apis;x86_64" -d pixel_6 --force
       - name: 앱 실행
         run: scripts/android-smoke.sh build/android/gazette.apk build/android/screens
       - uses: actions/upload-artifact@v4
