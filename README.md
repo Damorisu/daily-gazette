@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Damorisu/daily-gazette/actions/workflows/ci.yml/badge.svg)](https://github.com/Damorisu/daily-gazette/actions/workflows/ci.yml)
 
-A personal Android app that collects and ranks papers, tech news, and Hugging Face updates using algorithms without LLMs.
+A personal Android app for phones and tablets that collects and ranks papers, tech news, and Hugging Face updates using algorithms without LLMs.
 
 The app UI is in Korean.
 
@@ -11,13 +11,18 @@ The app UI is in Korean.
 | <img src="docs/images/android.png" width="300" alt="Android screen"> | <img src="docs/images/desktop.png" width="300" alt="Mac preview screen"> |
 | Today tab (light mode): rising keywords and grouped stories | The same Slint UI in a desktop window (dark mode) |
 
+| Android tablet |
+| :---: |
+| <img src="docs/images/tablet.png" width="620" alt="Android tablet screen"> |
+| Landscape tablet: cards in three columns |
+
 ## What it does
 
 - **Source collection**: Collects arXiv, Hugging Face (papers, models, and Spaces), Hacker News, GeekNews, and RSS/Atom feeds.
 - **Story grouping, tags, and key sentences**: Groups duplicate stories by arXiv ID, URL, and title similarity (MinHash and LSH), and attaches TF-IDF tags and TextRank key sentences.
 - **Behavior-based interest and diverse ranking**: Learns interest via logistic regression from open, save, hide, and more/less actions without LLMs, and ranks items using popularity, freshness, MMR diversity, and exploration slots.
 - **Rising keywords and search**: Shows rising keywords by comparing the last 24 hours against the previous 14 days, and searches stored items directly with an inverted index and BM25.
-- **Widget, background refresh, and backup**: Supports a home screen widget showing Today's top 8 items, 3-hour periodic background refresh (`RefreshJob`), and JSON backup export/import.
+- **Fresh on open, widget, and backup**: Fetches the latest stories when the app opens and hourly in the background (`RefreshJob`), shows Today's top 8 items in a home screen widget, and supports JSON backup export/import.
 
 ## Architecture
 
@@ -49,7 +54,7 @@ flowchart TD
 
 ## Install
 
-Requires Android 8.0 (API 26) or later. Download `gazette.apk` from [Releases](https://github.com/Damorisu/daily-gazette/releases), allow installing apps from unknown sources, and install it.
+Requires Android 8.0 (API 26) or later on a phone or tablet. Download `gazette.apk` from [Releases](https://github.com/Damorisu/daily-gazette/releases), allow installing apps from unknown sources, and install it.
 
 To update, install a newer `gazette.apk` over the existing one; saved items, learning history, and settings are preserved.
 
