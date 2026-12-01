@@ -1,38 +1,105 @@
-import { Button, LineEdit, CheckBox, ScrollView, ListView, VerticalBox, HorizontalBox, AboutSlint, Palette } from "std-widgets.slint";
+import { Switch, ScrollView, ListView, VerticalBox, HorizontalBox, AboutSlint, Palette } from "std-widgets.slint";
 global Theme {
     out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
-    out property <brush> background: Palette.background;
-    out property <brush> card: Palette.alternate-background;
-    out property <brush> text: Palette.foreground;
-    out property <brush> secondary: root.dark ? #b6c2d2 : #526174;
-    out property <brush> border: root.dark ? #667589 : #a4afbd;
-    out property <brush> accent: Palette.accent-background;
+    out property <color> background: root.dark ? #000000 : #F2F2F7;
+    out property <color> card: root.dark ? #1C1C1E : #FFFFFF;
+    out property <color> filled: root.dark ? #2C2C2E : #E9E9EE;
+    out property <color> text: root.dark ? #F2F2F7 : #1C1C1E;
+    out property <color> secondary: root.dark ? #98989F : #6E6E73;
+    out property <color> border: root.dark ? #38383A : #D1D1D6;
+    out property <color> accent: root.dark ? #0A84FF : #007AFF;
 }
-component AppButton inherits Button {
+component AppButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked();
+    min-width: label.preferred-width + 24px;
     min-height: 40px;
+    preferred-height: 40px;
+    horizontal-stretch: 0;
+    border-radius: 14px;
+    background: touch.pressed ? Theme.accent.with-alpha(0.15) : Theme.filled;
+    animate background { duration: 150ms; }
+    label := Text {
+        text: root.text;
+        color: Theme.accent;
+        opacity: root.enabled ? 1 : 0.4;
+        font-size: 14px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
 }
-component AppLineEdit inherits LineEdit {
+component AppLineEdit inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder-text;
+    in property <bool> search-icon: false;
+    callback accepted();
     min-height: 40px;
+    min-width: 0px;
+    border-radius: 14px;
+    background: Theme.filled;
+    if root.search-icon: Path {
+        x: 12px;
+        y: 12px;
+        width: 16px;
+        height: 16px;
+        stroke: Theme.secondary;
+        stroke-width: 1.8px;
+        commands: "M 11 6 A 5 5 0 1 1 1 6 A 5 5 0 1 1 11 6 M 10 10 L 15 15";
+    }
+    Text {
+        x: root.search-icon ? 38px : 12px;
+        width: parent.width - self.x - 12px;
+        text: input.text == "" ? root.placeholder-text : "";
+        color: Theme.secondary;
+        font-size: 15px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    input := TextInput {
+        x: root.search-icon ? 38px : 12px;
+        width: parent.width - self.x - 12px;
+        text <=> root.text;
+        color: Theme.text;
+        font-size: 15px;
+        vertical-alignment: center;
+        single-line: true;
+        accepted => { root.accepted(); }
+    }
 }
-component AppCheckBox inherits CheckBox {
-    min-height: 40px;
+component AppCheckBox inherits Switch {
+    min-height: 44px;
+}
+component SettingsGroup inherits Rectangle {
+    background: Theme.card;
+    border-radius: 20px;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        @children
+    }
+}
+component GroupTitle inherits Text {
+    color: Theme.secondary;
+    font-size: 13px;
 }
 component Chip inherits Rectangle {
     in property <string> text;
     callback clicked();
     min-width: max(40px, label.preferred-width + 20px);
     horizontal-stretch: 0;
-    height: 40px;
-    background: touch.pressed ? Theme.accent : Theme.card;
-    border-color: Theme.border;
-    border-width: 1px;
-    border-radius: 12px;
+    height: 32px;
+    background: touch.pressed ? Theme.accent.with-alpha(0.15) : Theme.filled;
+    border-radius: 16px;
+    animate background { duration: 150ms; }
     label := Text {
         x: 10px;
         width: parent.width - 20px;
         text: root.text;
-        color: touch.pressed ? Palette.accent-foreground : Theme.text;
-        font-size: 12px;
+        color: Theme.text;
+        font-size: 13px;
         vertical-alignment: center;
         overflow: elide;
     }
@@ -42,14 +109,14 @@ component ChipRow inherits Rectangle {
     in property <[string]> terms;
     callback selected(string);
     min-width: 0px;
-    height: 40px;
+    height: 32px;
     vertical-stretch: 0;
     clip: true;
     HorizontalBox {
         x: 0px;
         width: self.preferred-width;
         padding: 0px;
-        spacing: 6px;
+        spacing: 8px;
         for term in root.terms: Chip {
             text: term;
             visible: self.x + self.width <= root.width;
@@ -76,39 +143,51 @@ component CardView inherits Rectangle {
     callback open(string, string);
     callback action(string, string);
     callback tag(string);
-    border-radius: 10px;
-    preferred-height: content.preferred-height + 24px + 8px;
+    private property <color> kind-color: Theme.dark ? root.card.badge.brighter(0.45) : root.card.badge;
+    border-radius: 20px;
+    preferred-height: content.preferred-height + 32px + 12px;
     height: self.preferred-height;
     background: Theme.background;
     Rectangle {
-        height: parent.height - 8px;
-        background: Theme.card;
-        border-radius: 10px;
+        height: parent.height - 12px;
+        background: card-touch.pressed ? Theme.filled : Theme.card;
+        animate background { duration: 150ms; }
+        drop-shadow-blur: 12px;
+        drop-shadow-offset-y: 2px;
+        drop-shadow-color: Theme.dark ? transparent : #0000000F;
+        border-radius: 20px;
         ContextMenuArea {
-            TouchArea { clicked => { root.open(root.card.id, root.card.url); } }
+            card-touch := TouchArea { clicked => { root.open(root.card.id, root.card.url); } }
             content := VerticalBox {
-                x: 12px;
-                y: 12px;
-                width: parent.width - 24px;
+                x: 16px;
+                y: 16px;
+                width: parent.width - 32px;
                 height: self.preferred-height;
                 padding: 0px;
-                spacing: 6px;
+                spacing: 8px;
                 HorizontalBox {
                     padding: 0px;
                     spacing: 8px;
                     Rectangle {
-                        background: root.card.badge;
-                        border-radius: 4px;
+                        background: root.kind-color.with-alpha(0.15);
+                        border-radius: 13px;
                         width: 65px;
-                        height: 25px;
-                        Text { text: root.card.kind; color: white; horizontal-alignment: center; vertical-alignment: center; }
+                        height: 26px;
+                        Text { text: root.card.kind; color: root.kind-color; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
                     }
-                    Text { text: root.card.meta; color: Theme.secondary; wrap: word-wrap; }
+                    if root.card.saved: Rectangle {
+                        width: 58px;
+                        height: 26px;
+                        border-radius: 13px;
+                        background: Theme.accent.with-alpha(0.15);
+                        Text { text: "저장됨"; color: Theme.accent; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    Text { font-size: 13px; text: root.card.meta; color: Theme.secondary; wrap: word-wrap; }
                 }
                 Text {
-                    text: (root.card.saved ? "[저장] " : "") + root.card.title;
-                    font-size: 18px;
-                    font-weight: 700;
+                    text: root.card.title;
+                    font-size: 17px;
+                    font-weight: 600;
                     wrap: word-wrap;
                     horizontal-alignment: left;
                     vertical-alignment: top;
@@ -116,8 +195,8 @@ component CardView inherits Rectangle {
                     overflow: elide;
                     color: Theme.text;
                 }
-                if root.card.sentence != "": Text { text: root.card.sentence; wrap: word-wrap; color: Theme.text; }
-                if root.card.signals != "": Text { text: root.card.signals; wrap: word-wrap; color: Theme.secondary; }
+                if root.card.sentence != "": Text { text: root.card.sentence; font-size: 15px; wrap: word-wrap; color: Theme.text; }
+                if root.card.signals != "": Text { text: root.card.signals; font-size: 13px; wrap: word-wrap; color: Theme.secondary; }
                 if root.card.tags.length > 0: ChipRow {
                     terms: root.card.tags;
                     selected(tag) => { root.tag(tag); }
@@ -169,23 +248,24 @@ export component GazetteWindow inherits Window {
     callback backup(bool);
     background: Theme.background;
     VerticalBox {
-        padding-top: 10px + root.safe-area-insets.top;
-        padding-bottom: 10px + root.safe-area-insets.bottom;
-        padding-left: 10px + root.safe-area-insets.left;
-        padding-right: 10px + root.safe-area-insets.right;
+        padding-top: 16px + root.safe-area-insets.top;
+        padding-bottom: 16px + root.safe-area-insets.bottom;
+        padding-left: 16px + root.safe-area-insets.left;
+        padding-right: 16px + root.safe-area-insets.right;
         spacing: 8px;
         HorizontalBox {
             vertical-stretch: 0;
             if !root.settings: AppLineEdit {
                 text <=> root.search;
                 placeholder-text: "검색";
+                search-icon: true;
                 accepted => { root.query(); }
             }
             AppButton { text: root.settings ? "목록" : "설정"; clicked => { root.settings = !root.settings; } }
             AppButton { text: "새로고침"; enabled: !root.busy; clicked => { root.refresh(false); } }
         }
-        if root.busy: Text { text: "소식을 받고 있습니다…"; color: Theme.text; }
-        if root.status != "": Text { text: root.status; color: Theme.secondary; wrap: word-wrap; }
+        if root.busy: Text { text: "소식을 받고 있습니다…"; font-size: 13px; color: Theme.secondary; }
+        if root.status != "": Text { text: root.status; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }
         if !root.settings: VerticalBox {
             padding: 0px;
             spacing: 8px;
@@ -205,7 +285,7 @@ export component GazetteWindow inherits Window {
                 for row in root.card-rows: HorizontalLayout {
                     width: parent.width;
                     height: self.preferred-height;
-                    spacing: 8px;
+                    spacing: 12px;
                     for column in root.card-columns: VerticalLayout {
                         horizontal-stretch: 1;
                         min-width: 0px;
@@ -225,47 +305,84 @@ export component GazetteWindow inherits Window {
                     }
                 }
             }
-            HorizontalBox {
+            Rectangle {
+                height: 56px;
                 vertical-stretch: 0;
-                for label[index] in ["오늘", "논문", "모델", "뉴스", "저장함"]: AppButton {
-                    text: (root.tab == index ? "● " : "") + label;
-                    clicked => { root.tab = index; root.query(); }
+                background: Theme.card;
+                border-radius: 22px;
+                drop-shadow-blur: 12px;
+                drop-shadow-offset-y: 2px;
+                drop-shadow-color: Theme.dark ? transparent : #0000000F;
+                HorizontalLayout {
+                    padding: 6px;
+                    spacing: 4px;
+                    for label[index] in ["오늘", "논문", "모델", "뉴스", "저장함"]: Rectangle {
+                        border-radius: 22px;
+                        background: root.tab == index ? Theme.accent.with-alpha(0.15) : transparent;
+                        Text {
+                            text: label;
+                            color: root.tab == index ? Theme.accent : Theme.secondary;
+                            font-size: 13px;
+                            font-weight: root.tab == index ? 600 : 400;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea { clicked => { root.tab = index; root.query(); } }
+                    }
                 }
             }
         }
         if root.settings: ScrollView {
-            Rectangle {
-                height: settings-content.preferred-height;
-                settings-content := VerticalBox {
-                    x: (parent.width - self.width) / 2;
-                    width: min(parent.width, 720px);
-                    height: self.preferred-height;
+            horizontal-scrollbar-policy: always-off;
+            vertical-scrollbar-policy: always-off;
+            HorizontalLayout {
+                alignment: center;
+                VerticalLayout {
+                    max-width: 720px;
+                    horizontal-stretch: 1;
+                    alignment: start;
+                    padding-bottom: 16px;
+                    spacing: 12px;
+                    GroupTitle { text: "화면과 소스"; }
+                    SettingsGroup {
                     AppCheckBox {
                         text: "밤 모드";
                         checked: root.night;
                         toggled => { Palette.color-scheme = self.checked ? ColorScheme.dark : ColorScheme.light; }
                     }
-                    Text { text: "카드를 길게 눌러 저장·추천·링크 메뉴를 엽니다."; wrap: word-wrap; color: Theme.secondary; }
-                    Text { text: "관심 키워드 (쉼표로 구분)"; color: Theme.text; }
-                    AppLineEdit { text <=> root.keywords; }
-                    Text { text: "arXiv 카테고리 (쉼표로 구분)"; color: Theme.text; }
-                    AppLineEdit { text <=> root.categories; }
                     AppCheckBox { text: "허깅페이스 논문"; checked <=> root.hf-papers; }
                     AppCheckBox { text: "허깅페이스 모델"; checked <=> root.hf-models; }
                     AppCheckBox { text: "허깅페이스 스페이스"; checked <=> root.hf-spaces; }
                     AppCheckBox { text: "Hacker News"; checked <=> root.hacker-news; }
+                    }
+                    Text { text: "카드를 길게 눌러 저장·추천·링크 메뉴를 엽니다."; wrap: word-wrap; color: Theme.secondary; }
+                    GroupTitle { text: "관심 분야"; }
+                    SettingsGroup {
+                    Text { text: "관심 키워드 (쉼표로 구분)"; color: Theme.text; }
+                    AppLineEdit { text <=> root.keywords; }
+                    Text { text: "arXiv 카테고리 (쉼표로 구분)"; color: Theme.text; }
+                    AppLineEdit { text <=> root.categories; }
                     AppButton { text: "설정 저장"; clicked => { root.save-config(); } }
-                    for feed[index] in root.feeds: HorizontalBox {
-                        Text { text: feed; wrap: word-wrap; color: Theme.text; }
-                        AppButton { text: "삭제"; clicked => { root.remove-feed(index); } }
+                    }
+                    GroupTitle { text: "피드"; }
+                    SettingsGroup {
+                    for feed[index] in root.feeds: HorizontalLayout {
+                        spacing: 12px;
+                        Text { text: feed; wrap: word-wrap; color: Theme.text; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; }
+                        AppButton { text: "삭제"; width: 64px; clicked => { root.remove-feed(index); } }
                     }
                     AppLineEdit { text <=> root.feed-name; placeholder-text: "피드 이름"; }
                     AppLineEdit { text <=> root.feed-url; placeholder-text: "RSS·Atom https:// 주소"; }
                     AppButton { text: "피드 추가"; clicked => { root.add-feed(); } }
+                    }
+                    GroupTitle { text: "백업과 받기"; }
+                    SettingsGroup {
                     AppButton { text: "백업 내보내기"; clicked => { root.backup(false); } }
                     AppButton { text: "백업 가져오기"; clicked => { root.backup(true); } }
                     AppButton { text: "지금 모두 새로 받기"; enabled: !root.busy; clicked => { root.refresh(true); } }
-                    AboutSlint {}
+                    }
+                    GroupTitle { text: "Slint 정보"; }
+                    SettingsGroup { AboutSlint {} }
                 }
             }
         }
