@@ -60,13 +60,13 @@ static native byte[] importBackup(byte[] dataDir, byte[] backupJson);
   - `exportBackup(dataDir)`: 백업 JSON(`{"version":1,"config":...,"events":"<jsonl>","saved_items":"<jsonl>"}`) 반환.
   - `importBackup(dataDir, backupJson)`: 형식 검증 뒤 같은 잠금 안에서 코어를 닫고 파일을 교체해 다시 열어 `{"ok":true}` 또는 오류 반환. 실패하면 이전 파일로 복구한다.
 - Rust → Java 호출(`app/src/android.rs`에 보관한 `AndroidApp`의 `JavaVM`과 `Activity` 사용):
-  - 시작 시 `RefreshJob.schedule(Context)` 호출로 3시간 주기 백그라운드 받기를 등록한다.
+  - 시작 시 `RefreshJob.schedule(Context)` 호출로 1시간 주기 백그라운드 받기를 등록한다. 이미 등록된 작업의 주기가 다르면(예: 3시간이던 v1.0.0) 다시 등록한다.
   - 링크 열기는 `Intent(ACTION_VIEW)`로 외부 브라우저를 연다.
   - 백업은 `BackupActivity`를 extra `mode`=`export`|`import`로 시작한다.
   - 받기 완료 시 `GazetteWidget.updateAll(Context)` 정적 메서드를 불러 위젯을 갱신한다.
 - 코어 디스패치(`core/src/api.rs`)는 연산 1~6(1 받기 계획, 2 응답 반영·보존 기간 정리, 3 피드, 4 이벤트, 5 설정 읽기, 6 설정 쓰기)을 유지한다.
   - 피드 질의(연산 3): `{tab: today|papers|models|news|saved, search?, tag?, limit?}`(비우면 기본값, limit 1~200, 기본 50). 뉴스 탭에는 블로그 글도 들어간다. 응답: `{tab, count, items: [카드], trending?: [{term, count, z}]}`. 오늘 탭에서 검색·태그가 없을 때만 떠오르는 키워드를 최대 8개 넣는다. 카드: `{id, kind, title, url, sources, published, signals: [{label, value}], tags, key_sentence, story_size, links, saved, exploration}`.
-  - 이벤트(연산 4): `{item_id, action: impression|open|save|unsave|hide|unhide|more|less, at?}`. 응답 `{recorded}`. 노출은 항목마다 UTC 날짜별 하루 한 번만 기록한다. 앱의 수동 새로고침(설정 포함)과 복귀 후 자동 받기 직전에 검색·태그 없는 오늘·논문·모델·뉴스 목록의 상위 5개를 기록한다. 첫 실행 자동 받기·RefreshJob·위젯은 기록하지 않는다.
+  - 이벤트(연산 4): `{item_id, action: impression|open|save|unsave|hide|unhide|more|less, at?}`. 응답 `{recorded}`. 노출은 항목마다 UTC 날짜별 하루 한 번만 기록한다. 검색·태그 없는 오늘·논문·모델·뉴스 목록의 상위 5개를 앱의 수동 새로고침(설정 포함) 직전과 앱이 백그라운드로 갈 때(`MainEvent::Pause`) 기록한다. 자동 받기·RefreshJob·위젯은 기록하지 않는다.
   - 설정(연산 5·6): 연산 5는 `config.json`과 같은 꼴을 돌려주고, 연산 6은 빠진 값을 기본값으로 채워 저장한 뒤 저장된 설정을 돌려준다.
 
 안전 계약:
@@ -95,7 +95,7 @@ static native byte[] importBackup(byte[] dataDir, byte[] backupJson);
 - arXiv RSS는 하루 한 번(미 동부 자정, 한국 시각 오후 1~2시) 갱신되고 주말·공휴일에는 새 글이 없다. 그 사이에는 다시 받지 않는다.
 - arXiv API(`export.arxiv.org/api/query`)는 3초에 한 번, 연결 하나로 제한된다. 과거 논문 검색이 필요할 때만 쓴다.
 - Papers with Code는 2025년 7월에 종료되어 Hugging Face 트렌딩 논문으로 넘어갔으므로 따로 받지 않는다.
-- 실패한 소스는 그 회차만 건너뛴다. 소스마다 최소 갱신 간격을 둔다(arXiv 6시간, HF 논문 2시간, HF 모델·스페이스 3시간, HN 30분, 그 밖의 피드 1시간).
+- 실패한 소스는 그 회차만 건너뛴다. 소스마다 최소 갱신 간격을 둔다(arXiv 1시간, HF 논문·모델·스페이스 15분, HN 5분, 그 밖의 피드 15분). ETag·If-Modified-Since 조건부 요청으로 바뀌지 않은 응답은 본문 없이 끝난다.
 - 게시된 지 90일이 넘은 항목은 받아도 저장하지 않는다. Hugging Face 블로그 피드는 글 전체(900여 개)를 주기 때문이다.
 - 피드 항목의 링크가 arXiv 논문이면 논문 항목으로 합친다.
 
@@ -185,13 +185,13 @@ static native byte[] importBackup(byte[] dataDir, byte[] backupJson);
 - 대상: Android API 26 이상, 한국어 Slint 화면(`app/src/ui/main.slint`). Android에서는 `NativeActivity`로 Rust 앱을 실행하고 Java는 작업 예약·위젯·백업만 연결한다(AndroidX·Gradle 없음). Mac에서는 `cargo run -p gazette-app -- --data <폴더>`로 같은 화면을 데스크톱 창으로 미리 본다(`--smoke`는 3초 뒤 종료).
 - 실행 구조: 앱의 프로세스 전역 엔진이 `Mutex`로 코어를 공유한다. 피드 계산과 `ureq` 병렬 받기는 백그라운드 스레드에서 실행하고 Slint 이벤트 루프에서 화면만 갱신한다. 받기는 계획·병렬 전송·반영·보존 기간 정리 순서다. 백업 가져오기는 같은 잠금 안에서 코어를 닫고 파일을 교체한 뒤 다시 연다.
 - 아래 탭 5개: 오늘(전체 순위) · 논문 · 모델 · 뉴스 · 저장함.
-- 창 크기는 화면을 따르고 데스크톱에서만 처음에 460x820으로 연다. 화면 여백에 시스템 안전 영역을 더한다. 키워드·태그 칩은 한 줄에 완전히 들어가는 것만 표시하고, 목록은 스크롤 막대 없이 세로로 움직인다.
+- 창 크기는 화면을 따르고 데스크톱에서만 처음에 460x820으로 연다. 카드 열 수는 창 너비(여백 제외)/360px의 내림을 1~3으로 자른 값이라 폰은 1열, 태블릿 세로는 2열, 가로는 3열이다. 설정 화면은 최대 너비 720px로 가운데 둔다. 회전·분할 화면·크기 변경 때 액티비티를 다시 만들지 않는다(`configChanges`에 `screenLayout` 포함). 화면 여백에 시스템 안전 영역을 더한다. 키워드·태그 칩은 한 줄에 완전히 들어가는 것만 표시하고, 목록은 스크롤 막대 없이 세로로 움직인다.
 - 검색과 트렌드: 위 도구줄에 검색창, 설정/목록 전환, 새로고침 버튼을 둔다. 오늘 탭에서는 떠오르는 키워드 칩이 가로로 나오며(제목 기준·비교 기간 기록 3일 이상일 때만) 누르면 그 키워드로 검색한다.
 - 카드(`ListView`): 종류(`논문`·`모델`·`스페이스`·`뉴스`·`글`), 출처·시간, 제목(저장 시 `[저장]`), 핵심 문장, 신호(upvotes·points 등), "같은 소식 n곳", 탐색 표시, 태그 칩. 태그를 누르면 같은 태그 목록으로 걸러 본다.
 - 동작: 카드를 누르면 외부 브라우저로 원문을 열고 열기 이벤트를 기록한다. 길게 누르면(`ContextMenuArea`) 팝업 메뉴에서 저장(또는 저장 취소), "이런 것 더", "이런 것 덜", 숨기기, 항목 링크를 고른다.
 - 설정 화면: 밤 모드, 관심 키워드, arXiv 카테고리, 소스 스위치(허깅페이스 논문·모델·스페이스, Hacker News), RSS·Atom 피드 편집, 백업 내보내기·가져오기(Android는 `BackupActivity`의 SAF 파일 선택기, 데스크톱은 데이터 폴더의 `backup.json`), 지금 모두 새로 받기, `AboutSlint`(Slint Royalty-free 2.0 표시).
 - 홈 화면 위젯(`GazetteWidget`·`WidgetService`·`WidgetOpenActivity`): 오늘 상위 8개 항목을 홈 화면에 보여 준다. 항목을 누르면 외부 브라우저로 원문을 열고 `Native.event`로 열기 이벤트를 기록한다. 제목을 누르면 앱을 연다. 앱·백그라운드 받기와 백업 복원 뒤 위젯을 갱신한다.
-- 갱신: 앱을 열거나 백그라운드에서 돌아올 때(`MainEvent::Resume`) 피드·설정을 다시 불러오고 마지막 받기 이후 30분이 지났으면 갱신한다. 새로고침 버튼으로도 받는다. 완료 상태는 “받기 완료 · 새 소식 n개 · 오류 m곳”으로 이번 받기의 신규 항목 수와 실패 소스 수를 표시한다. `JobScheduler`(`RefreshJob`)로 네트워크가 연결된 상태에서 3시간마다 영속 백그라운드 받기를 등록한다.
+- 갱신: 앱을 켜면 저장된 목록을 먼저 보여 주고 바로 받는다(소스별 최소 간격만 따른다). 백그라운드에서 5분 이상 있다가 돌아오면(`MainEvent::Resume`) 설정을 다시 읽고 받는다. 5분 미만이면(기사를 읽고 돌아온 경우) 설정만 다시 읽고 목록 순서·스크롤을 그대로 둔다. 새로고침 버튼으로도 받는다. 완료 상태는 “받기 완료 · 새 소식 n개 · 오류 m곳”으로 이번 받기의 신규 항목 수와 실패 소스 수를 표시한다. `JobScheduler`(`RefreshJob`)로 네트워크가 연결된 상태에서 1시간마다 영속 백그라운드 받기를 등록한다.
 
 ## 6. 디렉터리 구조
 
@@ -217,7 +217,7 @@ daily-gazette/
 │   ├── AndroidManifest.xml
 │   ├── java/io/github/damorisu/gazette/
 │   │   ├── Native.java        앱 JNI 선언
-│   │   ├── RefreshJob.java    JobScheduler 3시간 주기 영속 받기
+│   │   ├── RefreshJob.java    JobScheduler 1시간 주기 영속 받기
 │   │   ├── GazetteWidget.java, WidgetService.java, WidgetOpenActivity.java
 │   │   └── BackupActivity.java SAF 백업 내보내기·가져오기
 │   ├── hosttest/              호스트 JVM JNI 테스트
@@ -263,7 +263,7 @@ daily-gazette/
 
 - 저장소: `https://github.com/Damorisu/daily-gazette`. 규칙의 원본은 AGENTS.md다.
 - 단계마다 마일스톤과 이슈를 하나씩 두고, `stage-<번호>-<이름>` 브랜치에서 일한 뒤 PR로 병합한다.
-- CI(GitHub Actions): 세 작업을 돌린다. `fmt · clippy · test`는 Linux에서 기본 멤버(`core`·`cli`)의 `cargo fmt --all --check`·`clippy`·`cargo test`를 확인한다. `Android 빌드`는 PR마다 Android 타깃 `gazette-app` clippy와 `scripts/build-apk.sh`로 두 ABI APK를 만든다. `Android 에뮬레이터`는 `scripts/android-smoke.sh`로 API 35 에뮬레이터에서 `NativeActivity`를 실행해 화면(`today.png`)과 `logcat`을 아티팩트로 남기고 충돌 여부를 확인한다(v0.5.0까지는 macOS 러너의 `iOS 타깃 빌드`였다).
+- CI(GitHub Actions): 네 작업을 돌린다. `fmt · clippy · test`는 Linux에서 기본 멤버(`core`·`cli`)의 `cargo fmt --all --check`·`clippy`·`cargo test`를 확인한다. `Android 빌드`는 PR마다 Android 타깃 `gazette-app` clippy와 `scripts/build-apk.sh`로 두 ABI APK를 만든다. `Android 에뮬레이터 (pixel_6)`·`(pixel_tablet)`는 폰·태블릿 기기 행렬로 `scripts/android-smoke.sh`를 돌려 API 35 에뮬레이터에서 `NativeActivity`를 실행해 화면(`today.png`)과 `logcat`을 아티팩트로 남기고 충돌 여부를 확인한다(v0.5.0까지는 macOS 러너의 `iOS 타깃 빌드`였다).
 - `main`은 보호한다: PR로만 병합하고, CI 두 작업이 통과해야 한다. squash merge만 쓴다.
 - 배포와 릴리스: 단계가 끝나면 `v0.<단계>.0` 태그와 GitHub Release를 만든다. 태그마다 GitHub Actions가 GitHub Secrets의 같은 키로 서명한 APK를 Release에 붙인다. 같은 키와 더 큰 `versionCode`로 덮어 설치하면 데이터가 유지된다. 폰에서는 Release에서 APK를 받아 설치하거나, Obtainium(PAT로 비공개 저장소 지원)으로 자동 업데이트한다. 다른 작성자로 커밋을 만드는 Dependabot은 쓰지 않는다.
 
@@ -283,7 +283,7 @@ daily-gazette/
 - 콜드 스타트: 처음에는 학습 기록이 없으므로 키워드 BM25로 시작한다.
 - 사이드로딩: 스토어 없이 APK를 직접 설치하므로 기기에서 "알 수 없는 앱 설치" 허용이 필요하며, 기기·OS 버전에 따라 보안 경고가 나올 수 있다.
 - 서명 키 분실: Android는 같은 키로 서명한 APK만 데이터를 유지한 채 덮어 설치할 수 있다. 키를 잃어버리면 앱을 지우고 새로 설치해야 하므로 키와 비밀번호는 GitHub Secrets 외에 안전한 곳에 따로 백업하고, 앱 설정의 백업 내보내기·가져오기로 설정·행동 기록·저장한 항목을 보존한다.
-- 백그라운드 제한: Android Doze 모드와 제조사별 배터리 절전 정책 때문에 `JobScheduler`의 3시간 주기 실행은 지연되거나 중단될 수 있다. 앱을 열거나 돌아올 때 마지막 받기 이후 30분이 지났으면 받는 것을 기본으로 하고, 소스별로 요청 시간을 제한한다.
+- 백그라운드 제한: Android Doze 모드와 제조사별 배터리 절전 정책 때문에 `JobScheduler`의 1시간 주기 실행은 지연되거나 중단될 수 있다. 그래서 앱을 켤 때와 5분 이상 지나 돌아올 때 받는 것을 기본으로 하고, 소스별 최소 간격으로 요청 수를 제한한다.
 - Slint Android 크기·입력·스크롤: Android의 Skia 렌더러와 C++ 런타임을 포함해 APK 크기가 Java 화면보다 커진다. Android 한글 조합 입력의 멀티바이트 커서나 고주사율 `ListView` 관성 스크롤 버벅임 같은 상류 이슈가 실기기에서 드러날 수 있으므로 실기기 사용으로 확인하고 필요 시 Slint 패치 버전을 올린다.
 - Slint 라이선스 조건: Royalty-free 2.0 조건에 따라 설정 화면의 `AboutSlint` 표시를 유지한다.
 - 번들 루트 인증서(`webpki-roots`): 시스템 인증서 저장소 대신 내장 루트를 쓰므로 사설 인증서 환경에서는 접속이 막힐 수 있고, 새 루트 인증서는 `ureq`·`webpki-roots` 갱신으로 반영한다.
