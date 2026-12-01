@@ -1,6 +1,6 @@
-import { Switch, ScrollView, ListView, VerticalBox, HorizontalBox, AboutSlint, Palette } from "std-widgets.slint";
+import { Switch, ScrollView, ListView, VerticalBox, HorizontalBox, AboutSlint, Palette, Spinner } from "std-widgets.slint";
 global Theme {
-    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <bool> dark: Palette.background.to-hsv().value < 0.5;
     out property <color> background: root.dark ? #000000 : #F2F2F7;
     out property <color> card: root.dark ? #1C1C1E : #FFFFFF;
     out property <color> filled: root.dark ? #2C2C2E : #E9E9EE;
@@ -36,6 +36,7 @@ component AppLineEdit inherits Rectangle {
     in property <string> placeholder-text;
     in property <bool> search-icon: false;
     callback accepted();
+    callback cleared();
     min-height: 40px;
     min-width: 0px;
     border-radius: 14px;
@@ -51,7 +52,7 @@ component AppLineEdit inherits Rectangle {
     }
     Text {
         x: root.search-icon ? 38px : 12px;
-        width: parent.width - self.x - 12px;
+        width: parent.width - self.x - (root.search-icon && root.text != "" ? 44px : 12px);
         text: input.text == "" ? root.placeholder-text : "";
         color: Theme.secondary;
         font-size: 15px;
@@ -60,7 +61,7 @@ component AppLineEdit inherits Rectangle {
     }
     input := TextInput {
         x: root.search-icon ? 38px : 12px;
-        width: parent.width - self.x - 12px;
+        width: parent.width - self.x - (root.search-icon && root.text != "" ? 44px : 12px);
         text <=> root.text;
         color: Theme.text;
         font-size: 15px;
@@ -68,6 +69,13 @@ component AppLineEdit inherits Rectangle {
         single-line: true;
         accepted => { root.accepted(); }
     }
+    if root.search-icon && root.text != "": Rectangle {
+        x: parent.width - 36px; y: 6px; width: 28px; height: 28px;
+        border-radius: 14px; background: Theme.card;
+        Path { x: 8px; y: 8px; width: 12px; height: 12px; stroke: Theme.secondary; stroke-width: 2px; commands: "M 1 1 L 11 11 M 11 1 L 1 11"; }
+        TouchArea { clicked => { root.cleared(); } }
+    }
+
 }
 component AppCheckBox inherits Switch {
     min-height: 44px;
@@ -156,7 +164,7 @@ component CardView inherits Rectangle {
         drop-shadow-offset-y: 2px;
         drop-shadow-color: Theme.dark ? transparent : #0000000F;
         border-radius: 20px;
-        ContextMenuArea {
+        menu := ContextMenuArea {
             card-touch := TouchArea { clicked => { root.open(root.card.id, root.card.url); } }
             content := VerticalBox {
                 x: 16px;
@@ -182,7 +190,13 @@ component CardView inherits Rectangle {
                         background: Theme.accent.with-alpha(0.15);
                         Text { text: "저장됨"; color: Theme.accent; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
                     }
-                    Text { font-size: 13px; text: root.card.meta; color: Theme.secondary; wrap: word-wrap; }
+                    Text { font-size: 13px; text: root.card.meta; color: Theme.secondary; wrap: word-wrap; horizontal-stretch: 1; min-width: 0px; }
+                    Rectangle {
+                        width: 32px; height: 32px; border-radius: 16px;
+                        background: more-touch.pressed ? Theme.filled : transparent;
+                        Path { x: 7px; y: 14px; width: 18px; height: 4px; fill: Theme.secondary; commands: "M 2 0 A 2 2 0 1 1 2 4 A 2 2 0 1 1 2 0 M 9 0 A 2 2 0 1 1 9 4 A 2 2 0 1 1 9 0 M 16 0 A 2 2 0 1 1 16 4 A 2 2 0 1 1 16 0"; }
+                        more-touch := TouchArea { clicked => { menu.show({ x: self.absolute-position.x - menu.absolute-position.x, y: self.absolute-position.y - menu.absolute-position.y + 32px }); } }
+                    }
                 }
                 Text {
                     text: root.card.title;
@@ -218,8 +232,20 @@ export component GazetteWindow inherits Window {
     title: "Daily Gazette";
     preferred-width: 460px;
     preferred-height: 820px;
-    in-out property <bool> night: Theme.dark;
+    in-out property <string> theme: "system";
+    changed theme => { Palette.color-scheme = root.theme == "dark" ? ColorScheme.dark : root.theme == "light" ? ColorScheme.light : ColorScheme.unknown; }
+    in-out property <string> active-tag;
+    in-out property <bool> status-error;
+    in-out property <bool> smooth-scroll;
+    in-out property <length> list-y;
+    callback scroll-top(bool);
+    scroll-top(smooth) => { root.smooth-scroll = smooth; root.list-y = 0px; }
+    callback back() -> bool;
+    callback leave-settings();
+    forward-focus: navigation;
+    in-out property <int> notice-id;
     in-out property <bool> settings: false;
+    changed settings => { navigation.focus(); }
     in-out property <bool> busy: false;
     in-out property <int> tab: 0;
     in-out property <string> search;
@@ -242,149 +268,199 @@ export component GazetteWindow inherits Window {
     callback open(string, string);
     callback action(string, string);
     callback tag(string);
-    callback save-config();
+    callback save-config(bool);
     callback add-feed();
     callback remove-feed(int);
     callback backup(bool);
     background: Theme.background;
-    VerticalBox {
-        padding-top: 16px + root.safe-area-insets.top;
-        padding-bottom: 16px + root.safe-area-insets.bottom;
-        padding-left: 16px + root.safe-area-insets.left;
-        padding-right: 16px + root.safe-area-insets.right;
-        spacing: 8px;
-        HorizontalBox {
-            vertical-stretch: 0;
-            if !root.settings: AppLineEdit {
-                text <=> root.search;
-                placeholder-text: "검색";
-                search-icon: true;
-                accepted => { root.query(); }
+    navigation := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Back || event.text == Key.Escape {
+                if root.back() { return accept; }
             }
-            AppButton { text: root.settings ? "목록" : "설정"; clicked => { root.settings = !root.settings; } }
-            AppButton { text: "새로고침"; enabled: !root.busy; clicked => { root.refresh(false); } }
+            return reject;
         }
-        if root.busy: Text { text: "소식을 받고 있습니다…"; font-size: 13px; color: Theme.secondary; }
-        if root.status != "": Text { text: root.status; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }
-        if !root.settings: VerticalBox {
-            padding: 0px;
+        VerticalBox {
+            padding-top: 16px + root.safe-area-insets.top;
+            padding-bottom: 16px + root.safe-area-insets.bottom;
+            padding-left: 16px + root.safe-area-insets.left;
+            padding-right: 16px + root.safe-area-insets.right;
             spacing: 8px;
-            if root.trends.length > 0: ChipRow {
-                terms: root.trends;
-                selected(term) => { root.search = term; root.query(); }
+            if root.settings: Rectangle {
+                height: 44px; vertical-stretch: 0;
+                Text { text: "설정"; color: Theme.text; font-size: 20px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                Rectangle {
+                    x: 0px;
+                    width: 88px;
+                    Path { x: 0px; y: 13px; width: 10px; height: 18px; stroke: Theme.accent; stroke-width: 2px; commands: "M 9 1 L 1 9 L 9 17"; }
+                    Text { x: 18px; text: "목록"; color: Theme.accent; vertical-alignment: center; }
+                    TouchArea { clicked => { root.leave-settings(); } }
+                }
             }
-            if root.cards.length == 0: Text {
-                text: "아직 소식이 없습니다. 새로고침하거나 검색 조건을 바꿔 보세요.";
-                wrap: word-wrap;
-                color: Theme.text;
+            if !root.settings: HorizontalBox {
+                vertical-stretch: 0;
+                AppLineEdit {
+                    text <=> root.search; placeholder-text: "검색"; search-icon: true;
+                    accepted => { root.active-tag = ""; root.query(); }
+                    cleared => { root.search = ""; root.active-tag = ""; root.query(); }
+                }
+                AppButton { text: "설정"; clicked => { root.settings = true; } }
+                Rectangle {
+                    min-width: root.busy ? 112px : 88px; height: 40px; horizontal-stretch: 0;
+                    border-radius: 14px; background: Theme.filled;
+                    HorizontalLayout {
+                        padding: 10px; spacing: 6px; alignment: center;
+                        if root.busy: Spinner { width: 20px; height: 20px; }
+                        Text { text: root.busy ? "받는 중" : "새로고침"; color: Theme.accent; vertical-alignment: center; font-size: 14px; font-weight: 600; }
+                    }
+                    TouchArea { enabled: !root.busy; clicked => { root.refresh(false); } }
+                }
             }
-            ListView {
+            if !root.settings: VerticalBox {
+                padding: 0px;
+                spacing: 8px;
+                if root.search == "" && root.active-tag == "" && root.trends.length > 0: ChipRow {
+                    terms: root.trends;
+                    selected(term) => { root.search = term; root.active-tag = ""; root.query(); }
+                }
+                if root.search != "" || root.active-tag != "": HorizontalLayout {
+                    vertical-stretch: 0;
+                    spacing: 8px;
+                    alignment: start;
+                    Chip { text: root.active-tag != "" ? "#" + root.active-tag + " 태그" : "‘" + root.search + "’ 검색 결과"; }
+                    AppButton { text: "지우기"; width: 72px; clicked => { root.search = ""; root.active-tag = ""; root.query(); } }
+                }
+                if root.cards.length > 0: ListView {
+                    content-y <=> root.list-y;
+                    animate content-y { duration: root.smooth-scroll ? 250ms : 0ms; }
+                    horizontal-scrollbar-policy: always-off;
+                    vertical-scrollbar-policy: always-off;
+                    vertical-stretch: 1;
+                    for row in root.card-rows: HorizontalLayout {
+                        width: parent.width;
+                        height: self.preferred-height;
+                        spacing: 12px;
+                        for column in root.card-columns: VerticalLayout {
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            preferred-width: 0px;
+                            if row * root.card-columns + column < root.cards.length: CardView {
+                                min-width: 0px;
+                                horizontal-stretch: 1;
+                                card: root.cards[row * root.card-columns + column];
+                                open(id, url) => { root.open(id, url); }
+                                action(id, action) => { root.action(id, action); }
+                                tag(term) => { root.tag(term); }
+                            }
+                            if row * root.card-columns + column >= root.cards.length: Rectangle {
+                                height: 0px;
+                                horizontal-stretch: 1;
+                            }
+                        }
+                    }
+                }
+                if root.cards.length == 0: Text {
+                    text: root.search != "" || root.active-tag != "" ? "맞는 소식이 없습니다." : root.tab == 4 ? "저장한 소식이 없습니다. 카드의 더 보기 메뉴에서 저장하세요." : "아직 소식이 없습니다. 새로고침을 눌러 받아 보세요.";
+                    wrap: word-wrap; color: Theme.secondary;
+                    horizontal-alignment: center; vertical-alignment: center;
+                    vertical-stretch: 1;
+                }
+                Rectangle {
+                    height: 56px;
+                    vertical-stretch: 0;
+                    background: Theme.card;
+                    border-radius: 22px;
+                    drop-shadow-blur: 12px;
+                    drop-shadow-offset-y: 2px;
+                    drop-shadow-color: Theme.dark ? transparent : #0000000F;
+                    HorizontalLayout {
+                        padding: 6px;
+                        spacing: 4px;
+                        for label[index] in ["오늘", "논문", "모델", "뉴스", "저장함"]: Rectangle {
+                            border-radius: 22px;
+                            background: root.tab == index ? Theme.accent.with-alpha(0.15) : transparent;
+                            Text {
+                                text: label;
+                                color: root.tab == index ? Theme.accent : Theme.secondary;
+                                font-size: 13px;
+                                font-weight: root.tab == index ? 600 : 400;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea { clicked => { if root.tab == index { root.scroll-top(true); } else { root.tab = index; root.search = ""; root.active-tag = ""; root.query(); } } }
+                        }
+                    }
+                }
+            }
+            if root.settings: ScrollView {
                 horizontal-scrollbar-policy: always-off;
                 vertical-scrollbar-policy: always-off;
-                vertical-stretch: 1;
-                for row in root.card-rows: HorizontalLayout {
-                    width: parent.width;
-                    height: self.preferred-height;
-                    spacing: 12px;
-                    for column in root.card-columns: VerticalLayout {
-                        horizontal-stretch: 1;
-                        min-width: 0px;
-                        preferred-width: 0px;
-                        if row * root.card-columns + column < root.cards.length: CardView {
-                            min-width: 0px;
-                            horizontal-stretch: 1;
-                            card: root.cards[row * root.card-columns + column];
-                            open(id, url) => { root.open(id, url); }
-                            action(id, action) => { root.action(id, action); }
-                            tag(term) => { root.tag(term); }
-                        }
-                        if row * root.card-columns + column >= root.cards.length: Rectangle {
-                            height: 0px;
-                            horizontal-stretch: 1;
-                        }
-                    }
-                }
-            }
-            Rectangle {
-                height: 56px;
-                vertical-stretch: 0;
-                background: Theme.card;
-                border-radius: 22px;
-                drop-shadow-blur: 12px;
-                drop-shadow-offset-y: 2px;
-                drop-shadow-color: Theme.dark ? transparent : #0000000F;
                 HorizontalLayout {
-                    padding: 6px;
-                    spacing: 4px;
-                    for label[index] in ["오늘", "논문", "모델", "뉴스", "저장함"]: Rectangle {
-                        border-radius: 22px;
-                        background: root.tab == index ? Theme.accent.with-alpha(0.15) : transparent;
-                        Text {
-                            text: label;
-                            color: root.tab == index ? Theme.accent : Theme.secondary;
-                            font-size: 13px;
-                            font-weight: root.tab == index ? 600 : 400;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        TouchArea { clicked => { root.tab = index; root.query(); } }
-                    }
-                }
-            }
-        }
-        if root.settings: ScrollView {
-            horizontal-scrollbar-policy: always-off;
-            vertical-scrollbar-policy: always-off;
-            HorizontalLayout {
-                alignment: center;
-                VerticalLayout {
-                    max-width: 720px;
-                    horizontal-stretch: 1;
-                    alignment: start;
-                    padding-bottom: 16px;
-                    spacing: 12px;
-                    GroupTitle { text: "화면과 소스"; }
-                    SettingsGroup {
-                    AppCheckBox {
-                        text: "밤 모드";
-                        checked: root.night;
-                        toggled => { Palette.color-scheme = self.checked ? ColorScheme.dark : ColorScheme.light; }
-                    }
-                    AppCheckBox { text: "허깅페이스 논문"; checked <=> root.hf-papers; }
-                    AppCheckBox { text: "허깅페이스 모델"; checked <=> root.hf-models; }
-                    AppCheckBox { text: "허깅페이스 스페이스"; checked <=> root.hf-spaces; }
-                    AppCheckBox { text: "Hacker News"; checked <=> root.hacker-news; }
-                    }
-                    Text { text: "카드를 길게 눌러 저장·추천·링크 메뉴를 엽니다."; wrap: word-wrap; color: Theme.secondary; }
-                    GroupTitle { text: "관심 분야"; }
-                    SettingsGroup {
-                    Text { text: "관심 키워드 (쉼표로 구분)"; color: Theme.text; }
-                    AppLineEdit { text <=> root.keywords; }
-                    Text { text: "arXiv 카테고리 (쉼표로 구분)"; color: Theme.text; }
-                    AppLineEdit { text <=> root.categories; }
-                    AppButton { text: "설정 저장"; clicked => { root.save-config(); } }
-                    }
-                    GroupTitle { text: "피드"; }
-                    SettingsGroup {
-                    for feed[index] in root.feeds: HorizontalLayout {
+                    alignment: center;
+                    VerticalLayout {
+                        max-width: 720px;
+                        horizontal-stretch: 1;
+                        alignment: start;
+                        padding-bottom: 16px;
                         spacing: 12px;
-                        Text { text: feed; wrap: word-wrap; color: Theme.text; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; }
-                        AppButton { text: "삭제"; width: 64px; clicked => { root.remove-feed(index); } }
+                        GroupTitle { text: "화면과 소스"; }
+                        SettingsGroup {
+                        Rectangle {
+                            height: 40px; border-radius: 20px; background: Theme.filled;
+                            HorizontalLayout {
+                                padding: 4px; spacing: 4px;
+                                for label[index] in ["시스템", "밝게", "어둡게"]: Rectangle {
+                                    border-radius: 16px;
+                                    background: root.theme == ["system", "light", "dark"][index] ? Theme.card : transparent;
+                                    Text { text: label; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
+                                    TouchArea { clicked => { root.theme = ["system", "light", "dark"][index]; root.save-config(false); } }
+                                }
+                            }
+                        }
+                        AppCheckBox { text: "허깅페이스 논문"; checked <=> root.hf-papers; toggled => { root.save-config(false); } }
+                        AppCheckBox { text: "허깅페이스 모델"; checked <=> root.hf-models; toggled => { root.save-config(false); } }
+                        AppCheckBox { text: "허깅페이스 스페이스"; checked <=> root.hf-spaces; toggled => { root.save-config(false); } }
+                        AppCheckBox { text: "Hacker News"; checked <=> root.hacker-news; toggled => { root.save-config(false); } }
+                        }
+                        Text { text: "카드의 더 보기 버튼으로 저장과 추천 메뉴를 엽니다."; wrap: word-wrap; color: Theme.secondary; }
+                        GroupTitle { text: "관심 분야"; }
+                        SettingsGroup {
+                        Text { text: "관심 키워드 (쉼표로 구분)"; color: Theme.text; }
+                        AppLineEdit { text <=> root.keywords; accepted => { root.save-config(true); } }
+                        Text { text: "arXiv 카테고리 (쉼표로 구분)"; color: Theme.text; }
+                        AppLineEdit { text <=> root.categories; accepted => { root.save-config(true); } }
+                        }
+                        GroupTitle { text: "피드"; }
+                        SettingsGroup {
+                        for feed[index] in root.feeds: HorizontalLayout {
+                            spacing: 12px;
+                            Text { text: feed; wrap: word-wrap; color: Theme.text; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; }
+                            AppButton { text: "삭제"; width: 64px; clicked => { root.remove-feed(index); } }
+                        }
+                        AppLineEdit { text <=> root.feed-name; placeholder-text: "피드 이름"; }
+                        AppLineEdit { text <=> root.feed-url; placeholder-text: "RSS·Atom https:// 주소"; }
+                        AppButton { text: "피드 추가"; clicked => { root.add-feed(); } }
+                        }
+                        GroupTitle { text: "백업과 받기"; }
+                        SettingsGroup {
+                        AppButton { text: "백업 내보내기"; clicked => { root.backup(false); } }
+                        AppButton { text: "백업 가져오기"; clicked => { root.backup(true); } }
+                        AppButton { text: "지금 모두 새로 받기"; enabled: !root.busy; clicked => { root.refresh(true); } }
+                        }
+                        GroupTitle { text: "Slint 정보"; }
+                        SettingsGroup { AboutSlint {} }
                     }
-                    AppLineEdit { text <=> root.feed-name; placeholder-text: "피드 이름"; }
-                    AppLineEdit { text <=> root.feed-url; placeholder-text: "RSS·Atom https:// 주소"; }
-                    AppButton { text: "피드 추가"; clicked => { root.add-feed(); } }
-                    }
-                    GroupTitle { text: "백업과 받기"; }
-                    SettingsGroup {
-                    AppButton { text: "백업 내보내기"; clicked => { root.backup(false); } }
-                    AppButton { text: "백업 가져오기"; clicked => { root.backup(true); } }
-                    AppButton { text: "지금 모두 새로 받기"; enabled: !root.busy; clicked => { root.refresh(true); } }
-                    }
-                    GroupTitle { text: "Slint 정보"; }
-                    SettingsGroup { AboutSlint {} }
                 }
             }
         }
+    }
+    if root.status != "": Rectangle {
+        x: max(16px, (root.width - self.width) / 2);
+        y: root.height - root.safe-area-insets.bottom - (root.settings ? 32px : 88px) - self.height;
+        width: min(root.width - 32px, notice.preferred-width + 32px);
+        height: notice.preferred-height + 24px;
+        border-radius: 24px; background: Theme.card;
+        drop-shadow-blur: 12px; drop-shadow-offset-y: 2px; drop-shadow-color: #00000020;
+        notice := Text { x: 16px; y: 12px; width: parent.width - 32px; text: root.status; wrap: word-wrap; color: Theme.text; font-size: 14px; }
     }
 }
