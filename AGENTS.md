@@ -33,6 +33,8 @@
 
 ## 형상관리
 
+- 커밋 메시지와 PR 본문에 공동 작성자 줄(`Co-Authored-By`)이나 도구 생성 표시를 넣지 않는다. 저장소 기여자는 주인 한 명이다. 다른 작성자로 커밋을 만드는 도구(Dependabot 등)는 쓰지 않는다.
+
 - 형상관리(git, GitHub 작업)는 codex가 역할명 `git`으로 한다. claude는 git 명령을 직접 쓰지 않는다.
 - 원격: `https://github.com/Damorisu/daily-gazette` (기본 브랜치 `main`).
 - `main`에는 직접 push하지 않는다. 모든 변경은 PR로 들어간다. `main`은 항상 CI를 통과한 상태다.

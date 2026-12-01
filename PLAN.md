@@ -224,7 +224,7 @@ daily-gazette/
 │   ├── build-apk.sh           NDK 크로스 빌드·패키징·정렬·서명(--check 지원)
 │   ├── jni-host-test.sh       호스트 JVM JNI 실행 검사
 │   └── android-smoke.sh       CI 전용 에뮬레이터 실행·화면·로그 저장
-├── .github/                   CI, PR·이슈 템플릿, Dependabot
+├── .github/                   CI, PR·이슈 템플릿
 └── tests/fixtures/            소스별 응답 샘플
 ```
 
@@ -263,7 +263,7 @@ daily-gazette/
 - 단계마다 마일스톤과 이슈를 하나씩 두고, `stage-<번호>-<이름>` 브랜치에서 일한 뒤 PR로 병합한다.
 - CI(GitHub Actions): 세 작업을 돌린다. `fmt · clippy · test`는 Linux에서 기본 멤버(`core`·`cli`)의 `cargo fmt --all --check`·`clippy`·`cargo test`를 확인한다. `Android 빌드`는 PR마다 Android 타깃 `gazette-app` clippy와 `scripts/build-apk.sh`로 두 ABI APK를 만든다. `Android 에뮬레이터`는 `scripts/android-smoke.sh`로 API 35 에뮬레이터에서 `NativeActivity`를 실행해 화면(`today.png`)과 `logcat`을 아티팩트로 남기고 충돌 여부를 확인한다(v0.5.0까지는 macOS 러너의 `iOS 타깃 빌드`였다).
 - `main`은 보호한다: PR로만 병합하고, CI 두 작업이 통과해야 한다. squash merge만 쓴다.
-- 배포와 릴리스: 단계가 끝나면 `v0.<단계>.0` 태그와 GitHub Release를 만든다. 태그마다 GitHub Actions가 GitHub Secrets의 같은 키로 서명한 APK를 Release에 붙인다. 같은 키와 더 큰 `versionCode`로 덮어 설치하면 데이터가 유지된다. 폰에서는 Release에서 APK를 받아 설치하거나, Obtainium(PAT로 비공개 저장소 지원)으로 자동 업데이트한다. Dependabot이 Actions 버전을 매주 확인한다.
+- 배포와 릴리스: 단계가 끝나면 `v0.<단계>.0` 태그와 GitHub Release를 만든다. 태그마다 GitHub Actions가 GitHub Secrets의 같은 키로 서명한 APK를 Release에 붙인다. 같은 키와 더 큰 `versionCode`로 덮어 설치하면 데이터가 유지된다. 폰에서는 Release에서 APK를 받아 설치하거나, Obtainium(PAT로 비공개 저장소 지원)으로 자동 업데이트한다. 다른 작성자로 커밋을 만드는 Dependabot은 쓰지 않는다.
 
 ## 9. 테스트
 
